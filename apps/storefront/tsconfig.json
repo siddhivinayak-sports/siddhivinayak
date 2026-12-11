@@ -1,0 +1,25 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "verbatimModuleSyntax": false,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "allowImportingTsExtensions": true,
+    "moduleDetection": "force",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@sv/config": ["../../packages/config/src/index.ts"],
+      "@sv/types": ["../../packages/types/src/index.ts"],
+      "@sv/http": ["../../packages/http/src/index.ts"],
+      "@sv/http/dev": ["../../packages/http/src/dev.ts"],
+      "@sv/domain": ["../../packages/domain/src/index.ts"]
+    },
+    "types": ["node"]
+  },
+  "include": ["src", "api", "vite.config.ts", "scripts"]
+}

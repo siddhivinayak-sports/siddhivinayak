@@ -6,6 +6,8 @@ node_modules/
 # Build outputs
 dist/
 dist-ssr/
+apps/*/dist
+packages/*/dist
 .next/
 out/
 
@@ -69,6 +71,11 @@ Thumbs.db
 *.temp
 .cache/
 .parcel-cache/
+.tmp/
+
+# Generated catalog snapshot (optional build artifact)
+apps/storefront/public/catalog-snapshot.json
+apps/storefront/src/generated/
 
 # Local-only docs
 skills/
