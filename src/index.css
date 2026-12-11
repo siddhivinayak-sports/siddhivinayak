@@ -1,0 +1,131 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-oswald: 'Oswald', sans-serif;
+  --font-manrope: 'Manrope', sans-serif;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: #f1eee8;
+    color: #0e4f4a;
+    overflow-x: hidden;
+  }
+}
+
+/* Signature notched/tabbed sports card corners inspired by the editorial design language */
+.sport-card-tab {
+  position: relative;
+  border-radius: 1.5rem;
+}
+
+/* Subtle scroll reveal animation */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-up-delay-1 {
+  animation: fadeSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.1s both;
+}
+
+.animate-fade-up-delay-2 {
+  animation: fadeSlideUp 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+}
+
+@keyframes floatSlow {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+.animate-float-slow {
+  animation: floatSlow 5s ease-in-out infinite;
+}
+
+/* Diagonal athletic stadium pitch & court-line texture for hero depth */
+.hero-court-mesh {
+  background-image: repeating-linear-gradient(
+    -35deg,
+    rgba(241, 238, 232, 0.045) 0px,
+    rgba(241, 238, 232, 0.045) 1px,
+    transparent 1px,
+    transparent 38px
+  );
+}
+
+@keyframes pulseSlow {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.32;
+    transform: scale(1.08);
+  }
+}
+
+.animate-pulse-slow {
+  animation: pulseSlow 7s ease-in-out infinite;
+}
+
+@keyframes logoDraw {
+  0% {
+    stroke-dashoffset: 920;
+    opacity: 0.2;
+  }
+  50% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.65;
+  }
+}
+
+@keyframes logoCurve {
+  0% {
+    stroke-dashoffset: 420;
+    opacity: 0.15;
+  }
+  55% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0.75;
+  }
+}
+
+.animate-logo-draw {
+  animation: logoDraw 5s ease-in-out infinite alternate;
+}
+
+.animate-logo-curve {
+  animation: logoCurve 4.5s ease-in-out infinite alternate;
+}
