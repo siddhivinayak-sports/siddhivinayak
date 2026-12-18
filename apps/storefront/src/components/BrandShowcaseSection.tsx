@@ -1,4 +1,5 @@
 import { SportsBrand, getBrandLogoContainerClass } from '@/data/brands';
+import { SITE_CONFIG } from '@/data/site';
 
 interface BrandShowcaseSectionProps {
   eyebrow: string;
@@ -74,8 +75,8 @@ export default function BrandShowcaseSection({
 
         <p className="mt-12 text-xs text-teal-deep/80 leading-relaxed">
           Brand logos represent recognized manufacturers in the sporting goods industry. Please call{' '}
-          <a href="tel:+919962376547" className="font-semibold text-teal-deep hover:underline">
-            +91 99623 76547
+          <a href={SITE_CONFIG.phoneHref} className="font-semibold text-teal-deep hover:underline">
+            {SITE_CONFIG.phoneDisplay}
           </a>{' '}
           or visit our Velachery store to check current in-store availability.
         </p>

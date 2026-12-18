@@ -39,6 +39,7 @@ export async function placeOrder(
       phone: customer.phone,
       preference: customer.preference,
       address: customer.address,
+      preferredPickupDate: customer.preferredPickupDate ?? '',
       notes: customer.notes,
     },
     source: 'storefront',

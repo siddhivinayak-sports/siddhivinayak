@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
-import { SportPageData } from '@/data/sports';
+import type { SportCardData } from '@/data/sports';
 
 const THEME_STYLES: Record<
-  SportPageData['cardTheme'],
+  SportCardData['cardTheme'],
   {
     bg: string;
     text: string;
@@ -48,7 +48,7 @@ const THEME_STYLES: Record<
 };
 
 interface SportCategoryCardProps {
-  sport: SportPageData;
+  sport: SportCardData;
   index: number;
 }
 
@@ -66,7 +66,7 @@ export default function SportCategoryCard({ sport, index }: SportCategoryCardPro
           <span
             className={`inline-block text-[10px] font-bold tracking-[0.2em] uppercase px-3 py-1 rounded-full ${theme.badgeBg} ${theme.badgeText} mb-3`}
           >
-            0{index + 1} · {sport.categories.length} Categories
+            0{index + 1} · {sport.categoryCount} Categories
           </span>
           <h3
             className={`font-display text-3xl sm:text-4xl font-bold uppercase tracking-tight leading-none ${theme.text}`}

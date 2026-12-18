@@ -19,39 +19,25 @@ import {
   Crown,
   Wrench,
   X,
+  Dumbbell,
 } from 'lucide-react';
-import {
-  PRODUCT_SPORTS,
-  SPORT_CATEGORIES_MAP,
-  SS_CRICKET_BAT_SERIES,
-  ProductSport,
-} from '@/data/products';
+import type { LucideIcon } from 'lucide-react';
+import { SS_CRICKET_BAT_SERIES } from '@/data/products';
+import { SPORTS, SPORT_CATEGORIES, SPORT_DESCRIPTIONS, sportHref } from '@sv/types';
+import type { ProductSport } from '@sv/types';
 import { SITE_CONFIG } from '@/data/site';
 import { useCart } from '@/context/CartContext';
 import { useLiveProducts } from '@/context/CatalogContext';
 import ProductCard from '@/components/ProductCard';
 import HeroPixelOverlay from '@/components/HeroPixelOverlay';
 import SeoHead from '@/components/SeoHead';
-import { formatInr } from '@/components/CartDrawer';
+import { formatInr } from '@sv/config';
 
 type SortOption = 'default' | 'price-asc' | 'price-desc';
 
-const SPORT_DESCRIPTIONS: Record<ProductSport, string> = {
-  Cricket: 'English & Kashmir willow bats, leather & tennis balls, protective pads, gloves, shoes, and kit bags.',
-  Football: 'Match & training footballs, boots, turf shoes, shin guards, and goalkeeper essentials.',
-  Badminton: 'Graphite rackets, feather & nylon shuttlecocks, court shoes, grips, and strings.',
-  Tennis: 'Performance rackets, pressurized tennis balls, court shoes, strings, and overgrips.',
-  'Table Tennis': 'Competition rackets, 3-star balls, nets, rubbers, and table tennis footwear.',
-  Volleyball: 'Indoor & outdoor volleyballs, court nets, and protective knee pads.',
-  Basketball: 'Indoor & outdoor basketballs, replacement hoop nets, and inflation pumps.',
-  Carrom: 'Tournament & family carrom boards, acrylic strikers, wooden coins, and boric powder.',
-  Chess: 'Tournament sets, wooden Staunton pieces, travel magnetic boards, and digital clocks.',
-};
+type TileAccent = { halo: string; badge: string; glow: string };
 
-const SPORT_TILE_ACCENTS: Record<
-  ProductSport,
-  { halo: string; badge: string; glow: string }
-> = {
+const SPORT_TILE_ACCENTS: Partial<Record<ProductSport, TileAccent>> = {
   Cricket: {
     halo: 'bg-eyellow/25 group-hover:bg-eyellow/35',
     badge: 'bg-eyellow/20 text-teal-deep group-hover:bg-eyellow group-hover:text-teal-deep',
@@ -99,29 +85,28 @@ const SPORT_TILE_ACCENTS: Record<
   },
 };
 
+const DEFAULT_TILE_ACCENT: TileAccent = {
+  halo: 'bg-teal-deep/12 group-hover:bg-eyellow/30',
+  badge: 'bg-teal-deep/10 text-teal-deep group-hover:bg-eyellow group-hover:text-teal-deep',
+  glow: 'hover:shadow-[0_14px_30px_-10px_rgba(14,79,74,0.32),0_0_0_1px_rgba(245,229,0,0.65)]',
+};
+
+const SPORT_ICONS: Partial<Record<ProductSport | 'All Accessories', LucideIcon>> = {
+  Cricket: Award,
+  Football: CircleDot,
+  Badminton: Zap,
+  Tennis: Target,
+  'Table Tennis': Disc,
+  Volleyball: Activity,
+  Basketball: Shield,
+  Carrom: Grid,
+  Chess: Crown,
+  'All Accessories': Wrench,
+};
+
 function getSportIcon(sport: ProductSport | 'All Accessories', className = 'w-5 h-5') {
-  switch (sport) {
-    case 'Cricket':
-      return <Award className={className} />;
-    case 'Football':
-      return <CircleDot className={className} />;
-    case 'Badminton':
-      return <Zap className={className} />;
-    case 'Tennis':
-      return <Target className={className} />;
-    case 'Table Tennis':
-      return <Disc className={className} />;
-    case 'Volleyball':
-      return <Activity className={className} />;
-    case 'Basketball':
-      return <Shield className={className} />;
-    case 'Carrom':
-      return <Grid className={className} />;
-    case 'Chess':
-      return <Crown className={className} />;
-    case 'All Accessories':
-      return <Wrench className={className} />;
-  }
+  const Icon = SPORT_ICONS[sport] ?? Dumbbell;
+  return <Icon className={className} />;
 }
 
 function isAccessoryCategory(category: string): boolean {
@@ -130,6 +115,8 @@ function isAccessoryCategory(category: string): boolean {
 
 export default function ProductsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  // Live catalog overlay: local bundled catalogue (no DB connection).
+  const { products: CATALOGUE } = useLiveProducts();
 
   const sportParam = searchParams.get('sport');
   const categoryParam = searchParams.get('category');
@@ -137,7 +124,7 @@ export default function ProductsPage() {
   const viewParam = searchParams.get('view');
 
   const selectedSport: ProductSport | null =
-    sportParam && PRODUCT_SPORTS.includes(sportParam as ProductSport)
+    sportParam && SPORTS.includes(sportParam as ProductSport)
       ? (sportParam as ProductSport)
       : null;
 
@@ -145,10 +132,16 @@ export default function ProductsPage() {
 
   const validSportCategories = useMemo(() => {
     if (!selectedSport) return [];
-    return SPORT_CATEGORIES_MAP[selectedSport].filter((cat) =>
-      CATALOGUE.some((p) => p.sport === selectedSport && p.category === cat)
+    const canonical = SPORT_CATEGORIES[selectedSport];
+    const present = new Set(
+      CATALOGUE.filter((p) => p.sport === selectedSport).map((p) => p.category)
     );
-  }, [selectedSport]);
+    const ordered = [
+      ...canonical.filter((cat) => present.has(cat)),
+      ...[...present].filter((cat) => !canonical.includes(cat)),
+    ];
+    return ordered.length > 0 ? ordered : [...canonical];
+  }, [selectedSport, CATALOGUE]);
 
   const selectedCategory: string | null = useMemo(() => {
     if (!selectedSport || !categoryParam) return null;
@@ -162,10 +155,6 @@ export default function ProductsPage() {
   const [mobileFilterOpen, setMobileFilterOpen] = useState<boolean>(false);
 
   const { totalItems, subtotal, openDrawer } = useCart();
-
-  // Live catalog overlay: DB price + availability when reachable,
-  // static catalogue otherwise (same content as before the migration).
-  const { products: CATALOGUE } = useLiveProducts();
 
   // Reset local brand/sort when sport or category changes
   useEffect(() => {
@@ -206,26 +195,16 @@ export default function ProductsPage() {
 
   // Counts per sport
   const sportCounts = useMemo(() => {
-    const counts: Record<ProductSport, number> = {
-      Cricket: 0,
-      Football: 0,
-      Badminton: 0,
-      Tennis: 0,
-      'Table Tennis': 0,
-      Volleyball: 0,
-      Basketball: 0,
-      Carrom: 0,
-      Chess: 0,
-    };
+    const counts = Object.fromEntries(SPORTS.map((sport) => [sport, 0])) as Record<ProductSport, number>;
     CATALOGUE.forEach((p) => {
-      counts[p.sport] += 1;
+      counts[p.sport] = (counts[p.sport] ?? 0) + 1;
     });
     return counts;
-  }, []);
+  }, [CATALOGUE]);
 
   const accessoriesCount = useMemo(
     () => CATALOGUE.filter((p) => isAccessoryCategory(p.category)).length,
-    []
+    [CATALOGUE]
   );
 
   // Available brands in current listing scope
@@ -238,7 +217,7 @@ export default function ProductsPage() {
       set.add(p.brand);
     });
     return Array.from(set).sort();
-  }, [isAccessoriesView, selectedSport, selectedCategory]);
+  }, [CATALOGUE, isAccessoriesView, selectedSport, selectedCategory]);
 
   // Filtered & sorted products for listing stage
   const filteredProducts = useMemo(() => {
@@ -264,6 +243,7 @@ export default function ProductsPage() {
     if (sortBy === 'price-desc') return [...list].sort((a, b) => b.price - a.price);
     return list;
   }, [
+    CATALOGUE,
     isAccessoriesView,
     selectedSport,
     selectedCategory,
@@ -333,12 +313,11 @@ export default function ProductsPage() {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
     name: `Sports Products Catalogue — ${SITE_CONFIG.name}`,
-    description:
-      'Browse cricket, football, badminton, tennis, table tennis, volleyball, basketball, carrom, and chess equipment at Siddhivinayak Sports in Velachery, Chennai.',
+    description: `Browse ${SPORTS.join(', ')} equipment at Siddhivinayak Sports in Velachery, Chennai.`,
     url: `${SITE_CONFIG.url}/products/`,
     mainEntity: {
       '@type': 'ItemList',
-      itemListElement: PRODUCT_SPORTS.map((sport, idx) => ({
+      itemListElement: SPORTS.map((sport, idx) => ({
         '@type': 'ListItem',
         position: idx + 1,
         name: `${sport} Equipment`,
@@ -355,7 +334,7 @@ export default function ProductsPage() {
       />
       <SeoHead
         title="Sports Products Catalogue | Siddhivinayak Sports, Velachery, Chennai"
-        description="Browse cricket, football, badminton, tennis, table tennis, volleyball, basketball, carrom, and chess equipment at Siddhivinayak Sports in Velachery, Chennai. Build your cart and order via WhatsApp."
+        description={`Browse ${SPORTS.join(", ")} equipment at Siddhivinayak Sports in Velachery, Chennai. Build your cart and place your order online.`}
         canonicalPath="/products/"
         ogImage="/images/products-hero.jpg"
         ogImageAlt="Multi-sport equipment collection at Siddhivinayak Sports in Velachery, Chennai"
@@ -475,7 +454,7 @@ export default function ProductsPage() {
               <div>
                 <span className="inline-flex items-center gap-2 text-[11px] font-bold tracking-[0.2em] uppercase text-teal-deep/70">
                   <span className="w-4 h-[2px] bg-eyellow rounded-full" />
-                  <span>9 SPORTS CATEGORIES</span>
+                  <span>{SPORTS.length} SPORTS CATEGORIES</span>
                 </span>
                 <h2
                   id="shop-by-sport-heading"
@@ -494,12 +473,12 @@ export default function ProductsPage() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4">
-              {PRODUCT_SPORTS.map((sport) => {
-                const accent = SPORT_TILE_ACCENTS[sport];
+              {SPORTS.map((sport) => {
+                const accent = SPORT_TILE_ACCENTS[sport] ?? DEFAULT_TILE_ACCENT;
                 return (
                   <Link
                     key={sport}
-                    to={`/products/?sport=${encodeURIComponent(sport)}`}
+                    to={sportHref(sport)}
                     onClick={() => setSearchQuery('')}
                     className={`group relative overflow-hidden rounded-2xl bg-gradient-to-br from-cream-card via-cream-card to-cream-soft border border-teal-deep/12 hover:border-eyellow p-4 sm:p-5 text-left flex flex-col justify-between gap-7 transition-all duration-250 hover:-translate-y-1 active:scale-[0.98] motion-reduce:transition-none motion-reduce:hover:translate-y-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-eyellow ${accent.glow}`}
                   >
@@ -798,7 +777,7 @@ export default function ProductsPage() {
                 )}
               </div>
 
-              {/* Sort & Demo Notice */}
+              {/* Sort */}
               <div className="flex items-center gap-3 ml-auto">
                 <div className="relative">
                   <ArrowUpDown className="w-3.5 h-3.5 text-teal-deep/60 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -906,16 +885,10 @@ export default function ProductsPage() {
             ) : (
               <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
                 {filteredProducts.map((product) => (
-                  <ProductCard key={product.id} product={product} available={product.available} />
+                  <ProductCard key={product.id} product={product} />
                 ))}
               </div>
             )}
-
-            {/* Compact Demonstration Pricing Note */}
-            <p className="text-xs text-teal-deep/65 pt-2">
-              Note: Prices shown are temporary demonstration figures in INR for order estimation
-              and are confirmed by Siddhivinayak Sports via WhatsApp (+91 99623 76547).
-            </p>
           </section>
         )}
       </div>

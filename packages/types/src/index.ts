@@ -1,32 +1,37 @@
 /**
- * @sv/types — entity + wire shapes for the orders/inventory system.
+ * @sv/types — entity + wire shapes for the orders system.
  * No logic, no I/O. Imported by every package and app.
  *
  * Money: stored as integer paise (1 INR = 100 paise).
- * Quantities: integer base units.
+ * Availability: one boolean per product. There are no stock quantities.
  */
 
-/** Lifecycle of an order. `confirmed` is the ONLY stock commit point. */
-export type OrderStatus = 'unconfirmed' | 'confirmed' | 'completed' | 'cancelled';
+export {
+  SPORTS,
+  SPORT_CATEGORIES,
+  SPORT_DESCRIPTIONS,
+  isProductSport,
+  sportSlug,
+  sportHref,
+} from './sports.js';
+export type { ProductSport } from './sports.js';
+
+import type { ProductSport } from './sports.js';
+
+/** Lifecycle of an order. Record-keeping only — no stock moves. */
+export type OrderStatus = 'unconfirmed' | 'completed';
 
 export type OrderSource = 'storefront' | 'admin';
 
 export type FulfillmentPreference = 'Store Pickup' | 'Home Delivery';
 
-export type StockReason =
-  | 'opening'
-  | 'order_confirm'
-  | 'order_cancel'
-  | 'adjustment'
-  | 'correction';
-
 /** Sellable — anything sold individually. Immutable `_id` is the join key. */
 export interface Product {
-  /** Immutable id, e.g. `cri-bat-sg-01`. Join key for order lines + ledger. */
+  /** Immutable id, e.g. `cri-bat-sg-01`. Join key for order lines. */
   _id: string;
   sku: string;
   name: string;
-  sport: string;
+  sport: ProductSport;
   category: string;
   brand: string;
   brandLogoPath?: string;
@@ -35,12 +40,9 @@ export interface Product {
   description: string;
   /** Selling price in paise. */
   pricePaise: number;
-  /** Admin-only: MRP in paise. Never exposed publicly. */
-  mrpPaise?: number;
-  /** Admin-only: procurement cost in paise. Never exposed publicly. */
-  costPaise?: number;
+  /** Listing switch. false = hidden from the storefront entirely. */
+  available: boolean;
   images: string[];
-  active: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -48,7 +50,7 @@ export interface Product {
 export interface ProductInput {
   sku?: string;
   name: string;
-  sport: string;
+  sport: ProductSport;
   category: string;
   brand: string;
   brandLogoPath?: string;
@@ -57,10 +59,8 @@ export interface ProductInput {
   description?: string;
   /** Selling price in MAJOR units (rupees) on the wire; stored as paise. */
   price: number;
-  mrp?: number;
-  cost?: number;
+  available?: boolean;
   images?: string[];
-  active?: boolean;
 }
 
 /**
@@ -70,10 +70,12 @@ export interface ProductInput {
 export interface PublicProduct {
   id: string;
   name: string;
-  sport: string;
+  sport: ProductSport;
   category: string;
   brand: string;
   brandLogoPath?: string;
+  /** Admin-uploaded product photo; brand logo is the fallback display image. */
+  image?: string;
   series?: string;
   variant?: string;
   description: string;
@@ -91,7 +93,10 @@ export interface CustomerDetails {
   fullName: string;
   phone: string;
   preference: FulfillmentPreference;
+  /** Required for Home Delivery. */
   address: string;
+  /** Tentative in-store pickup date (`YYYY-MM-DD`). Required for Store Pickup. */
+  preferredPickupDate?: string;
   notes: string;
 }
 
@@ -122,44 +127,9 @@ export interface Order {
   subtotalPaise: number;
   totalPaise: number;
   itemCount: number;
-  internalNotes?: string;
   createdAt: string;
   updatedAt: string;
-  confirmedAt?: string;
   completedAt?: string;
-  cancelledAt?: string;
-}
-
-/** Stock ledger — append-only audit of every stock change. Never deleted. */
-export interface StockLedgerEntry {
-  productId: string;
-  /** Signed quantity change. Negative = deduction. */
-  delta: number;
-  reason: StockReason;
-  orderNo?: string;
-  note?: string;
-  idempotencyKey: string;
-  createdAt: string;
-}
-
-/** Derived stock level. Truth = sum of ledger; never stored. */
-export interface StockLevel {
-  productId: string;
-  onHand: number;
-}
-
-/** Stock level joined with the product name for admin display. */
-export interface StockLevelRow extends StockLevel {
-  productName: string;
-}
-
-export interface StockAdjustInput {
-  productId: string;
-  /** Signed quantity change. */
-  delta: number;
-  reason: Extract<StockReason, 'opening' | 'adjustment' | 'correction'>;
-  note?: string;
-  idempotencyKey?: string;
 }
 
 export interface Page<T> {
@@ -185,9 +155,7 @@ export type ErrorCode =
   | 'FORBIDDEN'
   | 'METHOD_NOT_ALLOWED'
   | 'CONFLICT'
-  | 'PRODUCT_INACTIVE'
   | 'PRODUCT_UNAVAILABLE'
-  | 'INSUFFICIENT_STOCK'
   | 'INVALID_STATUS_TRANSITION'
   | 'PRODUCT_REFERENCED'
   | 'DB_NOT_CONFIGURED'

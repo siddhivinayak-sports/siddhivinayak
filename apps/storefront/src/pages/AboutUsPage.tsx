@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, MapPin, Phone, Instagram } from 'lucide-react';
 import { SITE_CONFIG } from '@/data/site';
-import { SPORTS_DATA } from '@/data/sports';
+import { SPORT_CARDS } from '@/data/sports';
+import { sportHref } from '@sv/types';
 import Breadcrumbs from '@/components/Breadcrumbs';
 import VisitStoreSection from '@/components/VisitStoreSection';
 import HeroPixelOverlay from '@/components/HeroPixelOverlay';
@@ -168,10 +169,10 @@ export default function AboutUsPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {SPORTS_DATA.map((sport) => (
+            {SPORT_CARDS.map((sport) => (
               <Link
                 key={sport.slug}
-                to={`/products/?sport=${encodeURIComponent(sport.name)}`}
+                to={sportHref(sport.name)}
                 className="group bg-cream rounded-3xl p-7 border border-teal-deep/10 flex flex-col justify-between transition-all duration-300 hover:-translate-y-1 hover:shadow-lg"
               >
                 <div>
@@ -184,7 +185,7 @@ export default function AboutUsPage() {
                     </span>
                   </div>
                   <p className="text-sm text-teal-deep/80 leading-relaxed">
-                    {sport.heroDescription}
+                    {sport.description}
                   </p>
                 </div>
                 <div className="mt-5 pt-4 border-t border-teal-deep/10 text-xs font-bold uppercase tracking-wider text-teal-deep">

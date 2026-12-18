@@ -8,7 +8,6 @@ import { HttpError } from './index.js';
 
 export const SESSION_COOKIE = 'admin_session';
 const SESSION_TTL_SECONDS = 30 * 60;
-const RENEW_WITHIN_SECONDS = 10 * 60;
 
 export function sha256Hex(value: string): string {
   return createHash('sha256').update(value, 'utf8').digest('hex');
@@ -68,7 +67,7 @@ export function mintSession(secret: string, username: string, ttlSeconds = SESSI
   return `${body}.${sig}`;
 }
 
-export function verifySession(secret: string, token: string): { username: string; renew: boolean } | null {
+export function verifySession(secret: string, token: string): { username: string } | null {
   const dot = token.lastIndexOf('.');
   if (dot < 1) return null;
   const body = token.slice(0, dot);
@@ -91,7 +90,7 @@ export function verifySession(secret: string, token: string): { username: string
   if (typeof payload.u !== 'string' || typeof payload.exp !== 'number') return null;
   const now = Math.floor(Date.now() / 1000);
   if (payload.exp <= now) return null;
-  return { username: payload.u, renew: payload.exp - now < RENEW_WITHIN_SECONDS };
+  return { username: payload.u };
 }
 
 export function parseCookies(req: ApiRequest): Record<string, string> {
@@ -132,23 +131,21 @@ export function clearSessionCookie(opts: { secure: boolean }): string {
 
 /**
  * Auth guard. Call FIRST in every protected handler (auth -> method -> params).
- * Returns the username; appends a sliding-renewal cookie when due.
+ * 30-minute fixed TTL: no renewal, re-login on expiry.
  */
-export function requireSession(
-  req: ApiRequest,
-  res: { setHeader: (n: string, v: string | string[]) => void },
-  secret: string | undefined,
-  opts: { secure: boolean },
-): string {
-  if (!secret) throw new HttpError('UNAUTHORIZED', 'Invalid credentials.');
+export function requireSession(req: ApiRequest, secret: string | undefined): string {
+  const username = readSession(req, secret);
+  if (!username) throw new HttpError('UNAUTHORIZED', 'Invalid credentials.');
+  return username;
+}
+
+/** Non-throwing session read, for the login probe and idempotent login. */
+export function readSession(req: ApiRequest, secret: string | undefined): string | null {
+  if (!secret) return null;
   const token = parseCookies(req)[SESSION_COOKIE];
-  if (!token) throw new HttpError('UNAUTHORIZED', 'Invalid credentials.');
+  if (!token) return null;
   const session = verifySession(secret, token);
-  if (!session) throw new HttpError('UNAUTHORIZED', 'Invalid credentials.');
-  if (session.renew) {
-    res.setHeader('Set-Cookie', sessionCookie(mintSession(secret, session.username), opts));
-  }
-  return session.username;
+  return session ? session.username : null;
 }
 
 export function isSecureRequest(req: ApiRequest): boolean {

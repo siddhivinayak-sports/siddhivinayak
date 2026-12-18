@@ -1,52 +1,103 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  FileDown,
-  MessageCircle,
   Plus,
   Minus,
   Trash2,
   ArrowLeft,
   AlertCircle,
-  CheckCircle2,
   ShoppingBag,
+  Loader2,
+  User,
+  Phone,
+  Store,
+  Truck,
+  MapPin,
+  CalendarDays,
+  MessageSquare,
+  Info,
+  Package,
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
-import { formatInr } from '@/components/CartDrawer';
-import Breadcrumbs from '@/components/Breadcrumbs';
-import HeroPixelOverlay from '@/components/HeroPixelOverlay';
 import SeoHead from '@/components/SeoHead';
-import {
-  buildWhatsAppOrderMessage,
-  buildWhatsAppUrl,
-  CustomerOrderDetails,
-  FulfillmentPreference,
-} from '@/lib/whatsappOrder';
-import { generateOrderPdf } from '@/lib/orderPdf';
+import type { CustomerOrderDetails, FulfillmentPreference } from '@/lib/whatsappOrder';
 import { placeOrder } from '@/lib/api';
-import { PRODUCTS_CATALOGUE, ProductItem } from '@/data/products';
-import { fromPaise } from '@sv/config';
-import type { Order } from '@sv/types';
-import { SITE_CONFIG } from '@/data/site';
-import type { CartEntry } from '@/context/CartContext';
+import { rememberLastOrder } from '@/lib/orderView';
+import { formatInr } from '@sv/config';
+
+function todayIsoDate(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function SectionHeader({ step, label, hint }: { step: number; label: string; hint?: string }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="w-7 h-7 rounded-full bg-teal-deep text-cream text-xs font-bold flex items-center justify-center shrink-0">
+        {step}
+      </span>
+      <h2 className="font-display text-xl sm:text-2xl font-bold uppercase tracking-wide text-teal-deep">
+        {label}
+      </h2>
+      <span className="flex-1 h-px bg-teal-deep/15" />
+      {hint && (
+        <span className="text-[11px] font-semibold text-teal-deep/60 whitespace-nowrap">{hint}</span>
+      )}
+    </div>
+  );
+}
+
+const fieldInputClass =
+  'w-full rounded-2xl border bg-white pl-11 pr-4 py-3.5 text-sm text-teal-deep placeholder:text-teal-deep/45 focus:outline-none transition-colors';
+const fieldIconClass = 'w-4 h-4';
+const fieldLabelClass =
+  'block text-xs font-bold uppercase tracking-[0.15em] text-teal-deep mb-2';
+const fieldErrorClass = 'mt-1.5 text-xs font-semibold text-red-600';
+
+type FieldKey = 'name' | 'phone' | 'address' | 'pickupDate';
 
 export default function CheckoutPage() {
-  const { items, totalItems, subtotal, incrementItem, decrementItem, removeItem } = useCart();
+  const navigate = useNavigate();
+  const { items, totalItems, subtotal, incrementItem, decrementItem, removeItem, clearCart } = useCart();
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [preference, setPreference] = useState<FulfillmentPreference>('Store Pickup');
   const [address, setAddress] = useState('');
+  const [pickupDate, setPickupDate] = useState('');
   const [notes, setNotes] = useState('');
+  const [touched, setTouched] = useState<Record<FieldKey, boolean>>({
+    name: false,
+    phone: false,
+    address: false,
+    pickupDate: false,
+  });
   const [error, setError] = useState<string | null>(null);
   const [placing, setPlacing] = useState(false);
-  const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
-  const [whatsappHandoff, setWhatsappHandoff] = useState<{
-    orderRef: string;
-    tooLong: boolean;
-    url: string;
-  } | null>(null);
-  const [pdfDownloading, setPdfDownloading] = useState(false);
+
+  const minPickupDate = todayIsoDate();
+
+  function markTouched(field: FieldKey) {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  }
+
+  const nameError = fullName.trim().length < 2 ? 'Enter your full name.' : null;
+  const phoneError =
+    phone.replace(/\D/g, '').length < 10 ? 'Enter a valid 10-digit mobile number.' : null;
+  const addressError =
+    preference === 'Home Delivery' && address.trim().length < 8
+      ? 'Enter your complete delivery address.'
+      : null;
+  const pickupDateError =
+    preference === 'Store Pickup'
+      ? !pickupDate
+        ? 'Choose a tentative pickup date.'
+        : pickupDate < minPickupDate
+          ? 'Pickup date cannot be in the past.'
+          : null
+      : null;
+
+  const canSubmit = !nameError && !phoneError && !addressError && !pickupDateError;
 
   function getCustomerDetails(): CustomerOrderDetails {
     return {
@@ -54,58 +105,23 @@ export default function CheckoutPage() {
       phone,
       preference,
       address,
+      preferredPickupDate: pickupDate,
       notes,
     };
   }
 
-  function validateInputs(): string | null {
-    if (items.length === 0) {
-      return 'Your cart is empty. Please add at least one product before checking out.';
+  function handleClearCart() {
+    if (items.length === 0) return;
+    if (window.confirm('Remove all items from your cart?')) {
+      clearCart();
+      setError(null);
     }
-    if (fullName.trim().length < 2) {
-      return 'Please enter your full name.';
-    }
-    const digits = phone.replace(/\D/g, '');
-    if (digits.length < 10) {
-      return 'Please enter a valid 10-digit mobile number.';
-    }
-    if (preference === 'Home Delivery' && address.trim().length < 8) {
-      return 'Please enter your complete delivery address.';
-    }
-    return null;
   }
 
-  /** Server snapshot lines -> cart-shaped rows for the message + PDF builders. */
-  function orderToCartEntries(order: Order): CartEntry[] {
-    return order.lines.map((line) => {
-      const staticProduct = PRODUCTS_CATALOGUE.find((p) => p.id === line.productId);
-      const variant = line.variant ?? staticProduct?.variant;
-      const product: ProductItem = {
-        id: line.productId,
-        name: line.name,
-        sport: staticProduct?.sport ?? ('' as ProductItem['sport']),
-        category: staticProduct?.category ?? '',
-        brand: line.brand ?? staticProduct?.brand ?? '',
-        ...(staticProduct?.brandLogoPath ? { brandLogoPath: staticProduct.brandLogoPath } : {}),
-        ...(variant ? { variant } : {}),
-        price: fromPaise(line.unitPricePaise),
-        description: staticProduct?.description ?? '',
-      };
-      return { product, quantity: line.quantity };
-    });
-  }
-
-  /**
-   * One `Place order` action per the storefront contract: submit lines +
-   * customer form to the server, which snapshots prices/names and creates a
-   * single unconfirmed order (no stock move). Both handoffs reuse it.
-   */
-  async function ensurePlacedOrder(): Promise<Order | null> {
-    if (placedOrder) return placedOrder;
-    const validationError = validateInputs();
-    if (validationError) {
-      setError(validationError);
-      return null;
+  async function handlePlaceOrder() {
+    if (!canSubmit || placing) {
+      setTouched({ name: true, phone: true, address: true, pickupDate: true });
+      return;
     }
     setError(null);
     setPlacing(true);
@@ -114,413 +130,391 @@ export default function CheckoutPage() {
         items.map(({ product, quantity }) => ({ productId: product.id, quantity })),
         getCustomerDetails(),
       );
-      setPlacedOrder(order);
-      return order;
+      rememberLastOrder(order);
+      clearCart();
+      navigate('/order-success/', { replace: true, state: { order } });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not place the order. Please try again.');
-      return null;
     } finally {
       setPlacing(false);
-    }
-  }
-
-  async function handleWhatsAppOrder() {
-    const order = await ensurePlacedOrder();
-    if (!order) return;
-
-    const entries = orderToCartEntries(order);
-    const message = buildWhatsAppOrderMessage(entries, order.customer, order.totalPaise / 100, order.orderNo);
-    const { url, isTooLong } = buildWhatsAppUrl(message);
-
-    setWhatsappHandoff({
-      orderRef: order.orderNo,
-      tooLong: isTooLong,
-      url,
-    });
-
-    if (!isTooLong) {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
-  }
-
-  async function handleDownloadPdf() {
-    const order = await ensurePlacedOrder();
-    if (!order) return;
-    setPdfDownloading(true);
-    try {
-      await generateOrderPdf(
-        orderToCartEntries(order),
-        order.customer,
-        order.totalPaise / 100,
-        order.orderNo,
-        new Date(order.createdAt),
-      );
-    } finally {
-      setPdfDownloading(false);
     }
   }
 
   return (
     <div className="bg-cream min-h-screen">
       <SeoHead
-        title="Checkout & WhatsApp Order | Siddhivinayak Sports, Velachery"
-        description="Review your Siddhivinayak Sports cart, download your A4 PDF order summary, and send your order enquiry to our Velachery store via WhatsApp."
+        title="Checkout | Siddhivinayak Sports, Velachery"
+        description="Review your Siddhivinayak Sports cart, enter your contact details, and place your order for store pickup or home delivery in Chennai."
         canonicalPath="/checkout/"
         noindex
       />
 
-      {/* Header Banner */}
-      <section className="pt-5 pb-10">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10">
-          <div className="relative overflow-hidden bg-teal-deep rounded-4xl px-6 py-10 sm:p-12 text-cream">
-            <HeroPixelOverlay mosaicPositionClass="right-8 bottom-6" />
-            <div className="relative z-10">
-              <Breadcrumbs
-                items={[
-                  { label: 'Home', href: '/' },
-                  { label: 'Products', href: '/products/' },
-                  { label: 'Checkout', href: '/checkout/' },
-                ]}
-              />
-              <span className="inline-block px-3.5 py-1.5 rounded-full bg-cream/10 text-eyellow text-[11px] font-bold tracking-[0.2em] uppercase mb-3">
-                WHATSAPP ORDER CHECKOUT
-              </span>
-              <h1 className="font-display text-4xl sm:text-5xl lg:text-6xl font-bold uppercase tracking-tight leading-[0.95]">
-                REVIEW ORDER &amp; SEND TO STORE.
-              </h1>
-              <p className="text-sm sm:text-base text-cream/85 max-w-2xl mt-3 leading-relaxed">
-                Enter your contact details below to download an A4 PDF order summary or open WhatsApp
-                with your prefilled order message for Siddhivinayak Sports.
-              </p>
+      <section className="py-8 sm:py-12">
+        <div className="mx-auto max-w-3xl px-4 sm:px-6 space-y-6">
+          {/* Header card */}
+          <header className="rounded-3xl bg-white border border-teal-deep/10 shadow-sm px-5 sm:px-8 py-5 sm:py-6">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h1 className="font-display text-3xl sm:text-4xl font-bold uppercase tracking-tight text-teal-deep">
+                  Your Cart
+                </h1>
+                <p className="text-sm text-teal-deep/70 mt-1">
+                  Review your items, add your details, and place your order.
+                </p>
+              </div>
+              {items.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearCart}
+                  className="shrink-0 text-xs font-bold uppercase tracking-[0.12em] text-teal-deep/70 hover:text-red-600 underline underline-offset-4 transition-colors"
+                >
+                  Clear cart
+                </button>
+              )}
             </div>
-          </div>
-        </div>
-      </section>
+            <div className="mt-4 h-px bg-teal-deep/10" />
+          </header>
 
-      <section className="pb-20">
-        <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10">
           {items.length === 0 ? (
-            <div className="rounded-4xl bg-cream-soft border border-teal-deep/12 p-12 text-center space-y-5">
-              <div className="w-16 h-16 rounded-full bg-cream mx-auto flex items-center justify-center border border-teal-deep/10">
+            <div className="rounded-3xl bg-white border border-teal-deep/10 shadow-sm p-10 sm:p-14 text-center space-y-4">
+              <div className="w-16 h-16 rounded-full bg-cream-soft border border-teal-deep/10 mx-auto flex items-center justify-center">
                 <ShoppingBag className="w-7 h-7 text-teal-deep/60" />
               </div>
-              <h2 className="font-display text-3xl font-bold uppercase text-teal-deep">
-                Your Cart Is Currently Empty
+              <h2 className="font-display text-2xl sm:text-3xl font-bold uppercase text-teal-deep">
+                Your cart is empty
               </h2>
-              <p className="text-sm text-teal-deep/80 max-w-md mx-auto">
-                Add products from our sports catalogue before proceeding to WhatsApp checkout or
-                downloading an order summary PDF.
+              <p className="text-sm text-teal-deep/70 max-w-sm mx-auto">
+                Browse our catalogue and add products to place an order.
               </p>
               <Link
                 to="/products/"
-                className="inline-flex items-center gap-2 px-7 py-3.5 rounded-full bg-teal-deep hover:bg-eyellow text-cream hover:text-teal-deep text-xs font-bold uppercase tracking-[0.15em] transition-colors"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-teal-deep hover:bg-eyellow text-cream hover:text-teal-deep text-xs font-bold uppercase tracking-[0.14em] transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" />
                 <span>Browse Products</span>
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-              {/* Left: Customer Details Form */}
-              <div className="lg:col-span-6 bg-cream-card rounded-3xl border border-teal-deep/12 p-7 sm:p-9 space-y-6">
-                <div className="flex items-center justify-between border-b border-teal-deep/10 pb-4">
-                  <div>
-                    <span className="text-[11px] font-bold tracking-[0.18em] uppercase text-teal-deep/70">
-                      STEP 1 · CUSTOMER DETAILS
-                    </span>
-                    <h2 className="font-display text-3xl font-bold uppercase text-teal-deep mt-1">
-                      YOUR INFORMATION
-                    </h2>
-                  </div>
-                  <span className="text-xs font-bold text-teal-deep bg-cream-soft px-3 py-1.5 rounded-full">
-                    Ref: {placedOrder ? placedOrder.orderNo : 'Pending'}
-                  </span>
-                </div>
-
-                <div className="space-y-4">
-                  <div>
-                    <label
-                      htmlFor="checkout-name"
-                      className="block text-xs font-bold uppercase tracking-[0.15em] text-teal-deep mb-2"
-                    >
-                      Customer Full Name *
-                    </label>
-                    <input
-                      id="checkout-name"
-                      type="text"
-                      required
-                      value={fullName}
-                      onChange={(e) => setFullName(e.target.value)}
-                      placeholder="Enter your full name"
-                      className="w-full rounded-2xl border border-teal-deep/15 bg-cream px-4 py-3.5 text-sm text-teal-deep placeholder:text-teal-deep/60 focus:border-teal-deep focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="checkout-phone"
-                      className="block text-xs font-bold uppercase tracking-[0.15em] text-teal-deep mb-2"
-                    >
-                      Mobile Number *
-                    </label>
-                    <input
-                      id="checkout-phone"
-                      type="tel"
-                      required
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      placeholder="+91 98XXX XXXXX"
-                      className="w-full rounded-2xl border border-teal-deep/15 bg-cream px-4 py-3.5 text-sm text-teal-deep placeholder:text-teal-deep/60 focus:border-teal-deep focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <span className="block text-xs font-bold uppercase tracking-[0.15em] text-teal-deep mb-2">
-                      Delivery or Store Pickup Preference *
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {(['Store Pickup', 'Home Delivery'] as FulfillmentPreference[]).map((opt) => {
-                        const selected = preference === opt;
-                        return (
-                          <button
-                            key={opt}
-                            type="button"
-                            onClick={() => setPreference(opt)}
-                            className={`px-4 py-3.5 rounded-2xl border text-left text-xs font-bold uppercase tracking-wider transition-colors ${
-                              selected
-                                ? 'bg-teal-deep text-eyellow border-teal-deep'
-                                : 'bg-cream text-teal-deep border-teal-deep/15 hover:border-teal-deep'
-                            }`}
-                          >
-                            {opt === 'Store Pickup'
-                              ? 'Store Pickup (Velachery)'
-                              : 'Home Delivery'}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {preference === 'Home Delivery' && (
-                    <div>
-                      <label
-                        htmlFor="checkout-address"
-                        className="block text-xs font-bold uppercase tracking-[0.15em] text-teal-deep mb-2"
-                      >
-                        Delivery Address *
-                      </label>
-                      <textarea
-                        id="checkout-address"
-                        rows={3}
-                        required
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        placeholder="House/Flat no., Street, Locality, Chennai PIN code"
-                        className="w-full rounded-2xl border border-teal-deep/15 bg-cream px-4 py-3.5 text-sm text-teal-deep placeholder:text-teal-deep/60 focus:border-teal-deep focus:outline-none resize-none"
-                      />
-                    </div>
-                  )}
-
-                  <div>
-                    <label
-                      htmlFor="checkout-notes"
-                      className="block text-xs font-bold uppercase tracking-[0.15em] text-teal-deep mb-2"
-                    >
-                      Additional Order Notes (Optional)
-                    </label>
-                    <textarea
-                      id="checkout-notes"
-                      rows={2}
-                      value={notes}
-                      onChange={(e) => setNotes(e.target.value)}
-                      placeholder="Preferred size, grip, weight, or pickup timing..."
-                      className="w-full rounded-2xl border border-teal-deep/15 bg-cream px-4 py-3.5 text-sm text-teal-deep placeholder:text-teal-deep/60 focus:border-teal-deep focus:outline-none resize-none"
-                    />
-                  </div>
-                </div>
-
-                {error && (
-                  <div
-                    role="alert"
-                    className="rounded-2xl bg-peach-soft border border-peach p-4 flex items-start gap-3 text-sm text-teal-deep"
-                  >
-                    <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-                    <p>{error}</p>
-                  </div>
-                )}
-
-                {/* Action Buttons */}
-                <div className="pt-2 flex flex-col sm:flex-row gap-3">
-                  <button
-                    type="button"
-                    onClick={handleWhatsAppOrder}
-                    disabled={placing}
-                    className="flex-1 inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-full bg-teal-deep hover:bg-eyellow text-cream hover:text-teal-deep text-xs font-bold uppercase tracking-[0.15em] transition-colors disabled:opacity-60"
-                  >
-                    <MessageCircle className="w-4 h-4" />
-                    <span>{placing ? 'Placing Order...' : 'Place Order on WhatsApp'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={pdfDownloading || placing}
-                    onClick={handleDownloadPdf}
-                    className="inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-full bg-cream border border-teal-deep/25 hover:border-teal-deep text-teal-deep text-xs font-bold uppercase tracking-[0.15em] transition-colors disabled:opacity-60"
-                  >
-                    <FileDown className="w-4 h-4" />
-                    <span>{pdfDownloading ? 'Generating PDF...' : 'Download Order PDF'}</span>
-                  </button>
-                </div>
-
-                {/* WhatsApp Handoff Instructions (Never claims auto-confirmed) */}
-                {whatsappHandoff && (
-                  <div
-                    role="status"
-                    className="rounded-2xl bg-cream-soft border border-teal-deep/20 p-5 space-y-3 text-sm text-teal-deep"
-                  >
-                    <div className="flex items-start gap-3">
-                      <CheckCircle2 className="w-5 h-5 text-teal-deep shrink-0 mt-0.5" />
-                      <div className="space-y-1.5">
-                        {whatsappHandoff.tooLong ? (
-                          <>
-                            <p className="font-bold">
-                              Order list is too long for a single WhatsApp URL.
-                            </p>
-                            <p className="text-xs text-teal-deep/80 leading-relaxed">
-                              Please click <strong>Download Order PDF</strong> above and send the
-                              PDF directly to Siddhivinayak Sports on WhatsApp (
-                              <strong>{SITE_CONFIG.phoneDisplay}</strong>).
-                            </p>
-                          </>
-                        ) : (
-                          <>
-                            <p className="font-bold">
-                              Order {whatsappHandoff.orderRef} recorded — WhatsApp opened with your prefilled order.
-                            </p>
-                            <p className="text-xs text-teal-deep/80 leading-relaxed">
-                              Please press <strong>Send</strong> inside WhatsApp to deliver your
-                              order enquiry to {SITE_CONFIG.phoneDisplay}. Your order is not
-                              confirmed until our store team replies.
-                            </p>
-                            <a
-                              href={whatsappHandoff.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-block text-xs font-bold uppercase tracking-wider underline pt-1"
-                            >
-                              Re-open WhatsApp Message
-                            </a>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Right: Order Items & Summary */}
-              <div className="lg:col-span-6 bg-cream-soft rounded-3xl border border-teal-deep/12 p-7 sm:p-9 space-y-6">
-                <div className="flex items-center justify-between border-b border-teal-deep/10 pb-4">
-                  <div>
-                    <span className="text-[11px] font-bold tracking-[0.18em] uppercase text-teal-deep/70">
-                      STEP 2 · ORDER SUMMARY
-                    </span>
-                    <h2 className="font-display text-3xl font-bold uppercase text-teal-deep mt-1">
-                      SELECTED ITEMS ({totalItems})
-                    </h2>
-                  </div>
-                  <Link
-                    to="/products/"
-                    className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-teal-deep hover:underline"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Add More</span>
-                  </Link>
-                </div>
-
-                <div className="rounded-2xl bg-peach-soft border border-peach px-4 py-3 text-xs text-teal-deep">
-                  <strong>Demo Pricing Notice:</strong> Listed prices are temporary demonstration
-                  prices and must be confirmed by Siddhivinayak Sports.
-                </div>
+            <>
+              {/* Block 1 — Your Items */}
+              <section className="rounded-3xl bg-white border border-teal-deep/10 shadow-sm p-5 sm:p-8 space-y-4">
+                <SectionHeader step={1} label="Your Items" />
 
                 <div className="space-y-3">
                   {items.map(({ product, quantity }) => (
                     <div
                       key={product.id}
-                      className="rounded-2xl bg-cream border border-teal-deep/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      className="rounded-2xl border border-teal-deep/10 bg-white p-4 space-y-3"
                     >
-                      <div className="space-y-1">
-                        <span className="text-[10px] font-bold tracking-[0.18em] uppercase text-teal-deep/70">
-                          {product.brand} · {product.sport} / {product.category}
-                        </span>
-                        <h3 className="font-display text-lg font-bold uppercase text-teal-deep leading-snug">
-                          {product.name}
-                        </h3>
-                        <p className="text-xs text-teal-deep/75">
-                          Unit Price: {formatInr(product.price)}
-                          {product.variant ? ` · ${product.variant}` : ''}
-                        </p>
+                      <div className="flex items-start gap-3">
+                        <div className="w-14 h-14 rounded-xl bg-cream-soft border border-teal-deep/10 flex items-center justify-center overflow-hidden shrink-0">
+                          {(product.image ?? product.brandLogoPath) ? (
+                            <img
+                              src={product.image ?? product.brandLogoPath}
+                              alt={product.image ? product.name : product.brand}
+                              className="w-full h-full object-contain p-1.5"
+                            />
+                          ) : (
+                            <Package className="w-6 h-6 text-teal-deep/40" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h3 className="font-display text-base sm:text-lg font-bold uppercase leading-snug text-teal-deep">
+                            {product.name}
+                          </h3>
+                          <p className="text-[11px] text-teal-deep/65 mt-0.5">
+                            {[product.brand, [product.sport, product.category].filter(Boolean).join(' / ')]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removeItem(product.id)}
+                          aria-label={`Remove ${product.name}`}
+                          className="w-10 h-10 -mr-2 -mt-2 rounded-full flex items-center justify-center text-teal-deep/50 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
 
-                      <div className="flex items-center justify-between sm:justify-end gap-4 shrink-0">
-                        <div className="inline-flex items-center gap-1 rounded-full bg-cream-soft border border-teal-deep/15 p-1">
+                      <div className="flex flex-wrap items-center gap-3">
+                        {product.variant && (
+                          <span className="inline-flex items-center px-3 py-1.5 rounded-full bg-cream-soft text-[11px] font-bold uppercase tracking-wide text-teal-deep">
+                            {product.variant}
+                          </span>
+                        )}
+                        <div className="inline-flex items-center rounded-full border border-teal-deep/15 bg-white">
                           <button
                             type="button"
                             onClick={() => decrementItem(product.id)}
                             aria-label={`Decrease quantity of ${product.name}`}
-                            className="w-7 h-7 rounded-full hover:bg-cream flex items-center justify-center text-teal-deep"
+                            className="w-10 h-10 rounded-full flex items-center justify-center text-teal-deep hover:bg-cream-soft transition-colors"
                           >
-                            <Minus className="w-3.5 h-3.5" />
+                            <Minus className="w-4 h-4" />
                           </button>
-                          <span className="w-6 text-center text-xs font-bold text-teal-deep">
+                          <span className="w-8 text-center text-sm font-bold text-teal-deep">
                             {quantity}
                           </span>
                           <button
                             type="button"
                             onClick={() => incrementItem(product.id)}
                             aria-label={`Increase quantity of ${product.name}`}
-                            className="w-7 h-7 rounded-full hover:bg-cream flex items-center justify-center text-teal-deep"
+                            className="w-10 h-10 rounded-full flex items-center justify-center text-teal-deep hover:bg-cream-soft transition-colors"
                           >
-                            <Plus className="w-3.5 h-3.5" />
+                            <Plus className="w-4 h-4" />
                           </button>
                         </div>
-
-                        <div className="text-right min-w-[78px]">
-                          <span className="font-display text-lg font-bold text-teal-deep">
+                        <div className="ml-auto text-right">
+                          <div className="font-display text-lg font-bold text-teal-deep leading-none">
                             {formatInr(product.price * quantity)}
-                          </span>
+                          </div>
+                          <div className="text-[11px] text-teal-deep/60 mt-1">
+                            {formatInr(product.price)} × {quantity}
+                          </div>
                         </div>
-
-                        <button
-                          type="button"
-                          onClick={() => removeItem(product.id)}
-                          aria-label={`Remove ${product.name}`}
-                          className="text-teal-deep/50 hover:text-teal-deep p-1"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
                       </div>
                     </div>
                   ))}
                 </div>
 
-                {/* Totals */}
-                <div className="pt-5 border-t border-teal-deep/15 space-y-2.5">
-                  <div className="flex items-center justify-between text-sm text-teal-deep/85">
-                    <span>Subtotal ({totalItems} items)</span>
-                    <span className="font-semibold">{formatInr(subtotal)}</span>
+                <div>
+                  <Link
+                    to="/products/"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.12em] text-teal-deep/75 hover:text-teal-deep hover:underline"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Continue shopping</span>
+                  </Link>
+                </div>
+
+                <div className="rounded-2xl bg-teal-deep text-cream px-5 py-4 flex items-center justify-between gap-4">
+                  <div>
+                    <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-cream/75">
+                      Subtotal
+                    </div>
+                    <div className="text-xs text-cream/70 mt-0.5">
+                      {items.length} line{items.length === 1 ? '' : 's'} · {totalItems} item
+                      {totalItems === 1 ? '' : 's'}
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-teal-deep/10">
-                    <span className="font-display text-2xl font-bold uppercase text-teal-deep">
-                      Estimated Total
-                    </span>
-                    <span className="font-display text-3xl font-bold text-teal-deep">
-                      {formatInr(subtotal)}
-                    </span>
+                  <div className="font-display text-2xl font-bold whitespace-nowrap">
+                    {formatInr(subtotal)}
                   </div>
                 </div>
-              </div>
-            </div>
+              </section>
+
+              {/* Block 2 — Contact & Delivery */}
+              <section className="rounded-3xl bg-white border border-teal-deep/10 shadow-sm p-5 sm:p-8 space-y-5">
+                <SectionHeader step={2} label="Contact & Delivery" hint="* Required" />
+
+                {/* Full name */}
+                <div>
+                  <label htmlFor="checkout-name" className={fieldLabelClass}>
+                    Full Name *
+                  </label>
+                  <div className="relative">
+                    <User className={`${fieldIconClass} absolute left-4 top-1/2 -translate-y-1/2 text-teal-deep/50 pointer-events-none`} />
+                    <input
+                      id="checkout-name"
+                      type="text"
+                      required
+                      autoComplete="name"
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      onBlur={() => markTouched('name')}
+                      placeholder="Enter your full name"
+                      className={`${fieldInputClass} ${
+                        touched.name && nameError
+                          ? 'border-red-400 focus:border-red-500'
+                          : 'border-teal-deep/15 focus:border-teal-deep'
+                      }`}
+                    />
+                  </div>
+                  {touched.name && nameError && (
+                    <p role="alert" className={fieldErrorClass}>
+                      {nameError}
+                    </p>
+                  )}
+                </div>
+
+                {/* Mobile */}
+                <div>
+                  <label htmlFor="checkout-phone" className={fieldLabelClass}>
+                    Mobile Number *
+                  </label>
+                  <div className="relative">
+                    <Phone className={`${fieldIconClass} absolute left-4 top-1/2 -translate-y-1/2 text-teal-deep/50 pointer-events-none`} />
+                    <input
+                      id="checkout-phone"
+                      type="tel"
+                      required
+                      autoComplete="tel"
+                      inputMode="tel"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                      onBlur={() => markTouched('phone')}
+                      placeholder="+91 98XXX XXXXX"
+                      className={`${fieldInputClass} ${
+                        touched.phone && phoneError
+                          ? 'border-red-400 focus:border-red-500'
+                          : 'border-teal-deep/15 focus:border-teal-deep'
+                      }`}
+                    />
+                  </div>
+                  {touched.phone && phoneError && (
+                    <p role="alert" className={fieldErrorClass}>
+                      {phoneError}
+                    </p>
+                  )}
+                </div>
+
+                {/* Preference */}
+                <div>
+                  <span className={fieldLabelClass}>Fulfilment Preference *</span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {(['Store Pickup', 'Home Delivery'] as FulfillmentPreference[]).map((opt) => {
+                      const selected = preference === opt;
+                      const Icon = opt === 'Store Pickup' ? Store : Truck;
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() => setPreference(opt)}
+                          className={`min-h-[48px] px-4 py-3 rounded-2xl border flex items-center gap-2.5 text-left text-xs font-bold uppercase tracking-wider transition-colors ${
+                            selected
+                              ? 'bg-teal-deep text-eyellow border-teal-deep'
+                              : 'bg-white text-teal-deep border-teal-deep/15 hover:border-teal-deep'
+                          }`}
+                        >
+                          <Icon className="w-4 h-4 shrink-0" />
+                          <span>{opt === 'Store Pickup' ? 'Store Pickup (Velachery)' : 'Home Delivery'}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {preference === 'Home Delivery' ? (
+                  <div>
+                    <label htmlFor="checkout-address" className={fieldLabelClass}>
+                      Delivery Address *
+                    </label>
+                    <div className="relative">
+                      <MapPin className={`${fieldIconClass} absolute left-4 top-4 text-teal-deep/50 pointer-events-none`} />
+                      <textarea
+                        id="checkout-address"
+                        rows={3}
+                        required
+                        autoComplete="street-address"
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                        onBlur={() => markTouched('address')}
+                        placeholder="House/Flat no., Street, Locality, Chennai PIN code"
+                        className={`${fieldInputClass} resize-none ${
+                          touched.address && addressError
+                            ? 'border-red-400 focus:border-red-500'
+                            : 'border-teal-deep/15 focus:border-teal-deep'
+                        }`}
+                      />
+                    </div>
+                    {touched.address && addressError && (
+                      <p role="alert" className={fieldErrorClass}>
+                        {addressError}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="checkout-pickup-date" className={fieldLabelClass}>
+                      Tentative Pickup Date *
+                    </label>
+                    <div className="relative">
+                      <CalendarDays className={`${fieldIconClass} absolute left-4 top-1/2 -translate-y-1/2 text-teal-deep/50 pointer-events-none`} />
+                      <input
+                        id="checkout-pickup-date"
+                        type="date"
+                        required
+                        min={minPickupDate}
+                        value={pickupDate}
+                        onChange={(e) => setPickupDate(e.target.value)}
+                        onBlur={() => markTouched('pickupDate')}
+                        className={`${fieldInputClass} ${
+                          touched.pickupDate && pickupDateError
+                            ? 'border-red-400 focus:border-red-500'
+                            : 'border-teal-deep/15 focus:border-teal-deep'
+                        }`}
+                      />
+                    </div>
+                    {touched.pickupDate && pickupDateError ? (
+                      <p role="alert" className={fieldErrorClass}>
+                        {pickupDateError}
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-teal-deep/60">
+                        Pick a date you plan to collect your order from our Velachery store.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Optional notes */}
+                <div>
+                  <label htmlFor="checkout-notes" className={fieldLabelClass}>
+                    Order Instructions (Optional)
+                  </label>
+                  <div className="relative">
+                    <MessageSquare className={`${fieldIconClass} absolute left-4 top-4 text-teal-deep/50 pointer-events-none`} />
+                    <textarea
+                      id="checkout-notes"
+                      rows={2}
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="Preferred size, grip, weight, or pickup timing..."
+                      className={`${fieldInputClass} resize-none border-teal-deep/15 focus:border-teal-deep`}
+                    />
+                  </div>
+                </div>
+
+                {/* No online payment banner */}
+                <div className="flex items-start gap-3 rounded-2xl bg-eyellow/20 border border-eyellow/70 px-4 py-3 text-xs text-teal-deep leading-relaxed">
+                  <Info className="w-4 h-4 shrink-0 mt-0.5" />
+                  <p>
+                    No online payment needed — our store team will contact you on your mobile
+                    number to confirm availability, pricing, and fulfilment.
+                  </p>
+                </div>
+
+                {error && (
+                  <div
+                    role="alert"
+                    className="rounded-2xl bg-red-50 border border-red-200 p-4 flex items-start gap-3 text-sm text-red-700"
+                  >
+                    <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+                    <p>{error}</p>
+                  </div>
+                )}
+
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={handlePlaceOrder}
+                    disabled={!canSubmit || placing}
+                    className="w-full min-h-[52px] inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-full bg-teal-deep hover:bg-eyellow text-cream hover:text-teal-deep font-display text-base sm:text-lg font-bold uppercase tracking-[0.08em] transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-teal-deep disabled:hover:text-cream"
+                  >
+                    {placing && <Loader2 className="w-5 h-5 animate-spin" />}
+                    <span>
+                      {placing ? 'Placing order...' : `Place order for ${formatInr(subtotal)}`}
+                    </span>
+                  </button>
+                  <p className="text-center text-[11px] text-teal-deep/60 leading-relaxed">
+                    By placing this order, you agree to be contacted by our store team to confirm
+                    availability and pricing.
+                  </p>
+                </div>
+              </section>
+            </>
           )}
         </div>
       </section>

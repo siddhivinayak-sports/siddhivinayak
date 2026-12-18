@@ -3,26 +3,25 @@ import { DomainError } from '@sv/domain';
 import { handle, isRecord, queryParam, readJsonBody, requireMethod, sendJson } from '@sv/http';
 import { createProduct, getDb, ensureIndexes, listProducts } from '@sv/domain';
 import type { ProductInput } from '@sv/types';
-import { requireSession, isSecureRequest } from '@sv/http/auth';
+import { requireSession } from '@sv/http/auth';
 
 /**
- * GET  /api/products?q&sport&category&brand&active&page&pageSize
+ * GET  /api/products?q&sport&category&brand&available&page&pageSize
  * POST /api/products { id, ...ProductInput }
  */
 export default handle(async (req: ApiRequest, res: ApiResponse) => {
-  requireSession(req, res, process.env['AUTH_SECRET'], { secure: isSecureRequest(req) });
+  requireSession(req, process.env['AUTH_SECRET']);
   const db = await getDb();
   await ensureIndexes(db);
 
-  if (req.method === 'GET') {
-    requireMethod(req, 'GET');
-    const active = queryParam(req, 'active');
+  if ((req.method ?? '').toUpperCase() === 'GET') {
+    const available = queryParam(req, 'available');
     const page = await listProducts(db, {
       q: queryParam(req, 'q'),
       sport: queryParam(req, 'sport'),
       category: queryParam(req, 'category'),
       brand: queryParam(req, 'brand'),
-      ...(active === undefined ? {} : { active: active === 'true' }),
+      ...(available === undefined ? {} : { available: available === 'true' }),
       page: Number(queryParam(req, 'page') ?? 1),
       pageSize: Number(queryParam(req, 'pageSize') ?? 20),
     });

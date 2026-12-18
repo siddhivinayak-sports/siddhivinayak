@@ -5,7 +5,6 @@ import LoginPage from '@/pages/LoginPage';
 import DashboardPage from '@/pages/DashboardPage';
 import ProductsPage from '@/pages/ProductsPage';
 import OrdersPage from '@/pages/OrdersPage';
-import InventoryPage from '@/pages/InventoryPage';
 
 export default function App() {
   return (
@@ -38,16 +37,6 @@ export default function App() {
             <RequireAuth>
               <Shell>
                 <OrdersPage />
-              </Shell>
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/inventory"
-          element={
-            <RequireAuth>
-              <Shell>
-                <InventoryPage />
               </Shell>
             </RequireAuth>
           }

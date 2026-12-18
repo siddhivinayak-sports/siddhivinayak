@@ -1,5 +1,5 @@
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { LogOut, Package, ShoppingCart, Boxes } from 'lucide-react';
+import { LogOut, Package, ShoppingCart } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAuth } from '@/context/AuthContext';
 
@@ -16,9 +16,8 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
 const NAV = [
   { to: '/', label: 'Dashboard' },
-  { to: '/products', label: 'Products' },
   { to: '/orders', label: 'Orders' },
-  { to: '/inventory', label: 'Inventory' },
+  { to: '/products', label: 'Products' },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -76,4 +75,4 @@ export function StatCard({ icon, label, value }: { icon: ReactNode; label: strin
   );
 }
 
-export { Package as PackageIcon, ShoppingCart as OrdersIcon, Boxes as StockIcon };
+export { Package as PackageIcon, ShoppingCart as OrdersIcon };

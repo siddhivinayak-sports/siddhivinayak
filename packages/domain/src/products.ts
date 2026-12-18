@@ -3,7 +3,8 @@
  * Reads are plain; writes validate. No raw collection access outside domain.
  */
 import type { Db } from 'mongodb';
-import type { Page, Product, ProductInput } from '@sv/types';
+import type { Page, Product, ProductInput, ProductSport } from '@sv/types';
+import { isProductSport, SPORTS } from '@sv/types';
 import { toPaise } from '@sv/config';
 import { COLLECTIONS, stringIdCollection } from './connection.js';
 import { DomainError } from './errors.js';
@@ -15,7 +16,7 @@ export interface ProductFilters {
   sport?: string;
   category?: string;
   brand?: string;
-  active?: boolean;
+  available?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -33,7 +34,7 @@ function toProduct(doc: Record<string, unknown>): Product {
     _id: String(doc['_id']),
     sku: String(doc['sku'] ?? doc['_id']),
     name: String(doc['name'] ?? ''),
-    sport: String(doc['sport'] ?? ''),
+    sport: String(doc['sport'] ?? '') as ProductSport,
     category: String(doc['category'] ?? ''),
     brand: String(doc['brand'] ?? ''),
     ...(doc['brandLogoPath'] ? { brandLogoPath: String(doc['brandLogoPath']) } : {}),
@@ -41,10 +42,8 @@ function toProduct(doc: Record<string, unknown>): Product {
     ...(doc['variant'] ? { variant: String(doc['variant']) } : {}),
     description: String(doc['description'] ?? ''),
     pricePaise: Number(doc['pricePaise'] ?? 0),
-    ...(doc['mrpPaise'] !== undefined ? { mrpPaise: Number(doc['mrpPaise']) } : {}),
-    ...(doc['costPaise'] !== undefined ? { costPaise: Number(doc['costPaise']) } : {}),
+    available: doc['available'] !== false,
     images: Array.isArray(doc['images']) ? (doc['images'] as string[]) : [],
-    active: doc['active'] !== false,
     createdAt: String(doc['createdAt'] ?? ''),
     updatedAt: String(doc['updatedAt'] ?? ''),
   };
@@ -57,7 +56,7 @@ export async function listProducts(db: Db, filters: ProductFilters = {}): Promis
   if (filters.sport) query['sport'] = filters.sport;
   if (filters.category) query['category'] = filters.category;
   if (filters.brand) query['brand'] = filters.brand;
-  if (filters.active !== undefined) query['active'] = filters.active;
+  if (filters.available !== undefined) query['available'] = filters.available;
   if (filters.q && filters.q.trim()) query['$text'] = { $search: filters.q.trim() };
   const collection = stringIdCollection(db, COLLECTIONS.products);
   const [docs, total] = await Promise.all([
@@ -69,19 +68,19 @@ export async function listProducts(db: Db, filters: ProductFilters = {}): Promis
       .toArray(),
     collection.countDocuments(query),
   ]);
-  return { items: docs.map((d) => toProduct(d as unknown as Record<string, unknown>)), total, page, pageSize };
+  return { items: docs.map(toProduct), total, page, pageSize };
 }
 
 export async function getProduct(db: Db, id: string): Promise<Product> {
   const doc = await stringIdCollection(db, COLLECTIONS.products).findOne({ _id: id });
   if (!doc) throw DomainError.notFound('Product not found.');
-  return toProduct(doc as unknown as Record<string, unknown>);
+  return toProduct(doc);
 }
 
 function validateProductInput(input: ProductInput): void {
   const problems: string[] = [];
   if (!input.name || !input.name.trim()) problems.push('name is required');
-  if (!input.sport || !input.sport.trim()) problems.push('sport is required');
+  if (!isProductSport(input.sport)) problems.push(`sport must be one of: ${SPORTS.join(', ')}`);
   if (!input.category || !input.category.trim()) problems.push('category is required');
   if (!input.brand || !input.brand.trim()) problems.push('brand is required');
   if (!Number.isFinite(input.price) || input.price < 0) problems.push('price must be a non-negative number');
@@ -99,7 +98,7 @@ export async function createProduct(db: Db, id: string, input: ProductInput): Pr
     _id: cleanId,
     sku: input.sku?.trim() || `${slugify(input.brand)}-${slugify(input.name)}`.slice(0, 80),
     name: input.name.trim(),
-    sport: input.sport.trim(),
+    sport: input.sport,
     category: input.category.trim(),
     brand: input.brand.trim(),
     ...(input.brandLogoPath ? { brandLogoPath: input.brandLogoPath } : {}),
@@ -107,10 +106,8 @@ export async function createProduct(db: Db, id: string, input: ProductInput): Pr
     ...(input.variant ? { variant: input.variant } : {}),
     description: (input.description ?? '').trim(),
     pricePaise: toPaise(input.price),
-    ...(input.mrp !== undefined ? { mrpPaise: toPaise(input.mrp) } : {}),
-    ...(input.cost !== undefined ? { costPaise: toPaise(input.cost) } : {}),
+    available: input.available !== false,
     images: input.images ?? [],
-    active: input.active !== false,
     createdAt: now,
     updatedAt: now,
   };
@@ -141,36 +138,21 @@ export async function updateProduct(db: Db, id: string, input: Partial<ProductIn
   if (input.series !== undefined) update['series'] = input.series;
   if (input.variant !== undefined) update['variant'] = input.variant;
   if (input.description !== undefined) update['description'] = input.description.trim();
-  if (input.mrp !== undefined) update['mrpPaise'] = toPaise(input.mrp);
-  if (input.cost !== undefined) update['costPaise'] = toPaise(input.cost);
   if (input.images !== undefined) update['images'] = input.images;
-  if (input.active !== undefined) update['active'] = input.active;
+  if (input.available !== undefined) update['available'] = input.available;
   await stringIdCollection(db, COLLECTIONS.products).updateOne({ _id: id }, { $set: update });
   return getProduct(db, id);
 }
 
-/** Archive hides from the public catalog. History survives via snapshots. */
-export async function archiveProduct(db: Db, id: string): Promise<Product> {
-  await getProduct(db, id);
-  await stringIdCollection(db, COLLECTIONS.products).updateOne(
-    { _id: id },
-    { $set: { active: false, updatedAt: new Date().toISOString() } },
-  );
-  return getProduct(db, id);
-}
-
-/** Hard delete is refused while any ledger row or order line references the product. */
+/** Hard delete is refused while any order line references the product. */
 export async function deleteProduct(db: Db, id: string): Promise<void> {
   await getProduct(db, id);
-  const [ledgerCount, orderCount] = await Promise.all([
-    db.collection(COLLECTIONS.ledger).countDocuments({ productId: id }),
-    db.collection(COLLECTIONS.orders).countDocuments({ 'lines.productId': id }),
-  ]);
-  if (ledgerCount > 0 || orderCount > 0) {
+  const orderCount = await db.collection(COLLECTIONS.orders).countDocuments({ 'lines.productId': id });
+  if (orderCount > 0) {
     throw new DomainError(
       'PRODUCT_REFERENCED',
-      'Product is referenced by stock history or orders and cannot be deleted. Archive it instead.',
-      { ledgerEntries: ledgerCount, orders: orderCount },
+      'Product is referenced by orders and cannot be deleted. Mark it unavailable instead.',
+      { orders: orderCount },
     );
   }
   await stringIdCollection(db, COLLECTIONS.products).deleteOne({ _id: id });

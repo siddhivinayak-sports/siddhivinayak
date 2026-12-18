@@ -2,16 +2,12 @@ import { createContext, useContext, useCallback, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import type { PublicProduct } from '@sv/types';
 import { PRODUCTS_CATALOGUE } from '@/data/products';
+import type { ProductItem } from '@/data/products';
 import { fetchCatalog } from '@/lib/api';
 
-export interface LiveInfo {
-  price: number;
-  available: boolean;
-}
-
 interface CatalogContextValue {
-  /** Live overlay by product id. Empty when the API is unreachable (static fallback). */
-  liveById: Map<string, LiveInfo>;
+  /** Public catalog from the API. Null until a live response is applied. */
+  liveProducts: PublicProduct[] | null;
   /** True once a live catalog response has been applied. */
   live: boolean;
   loading: boolean;
@@ -21,12 +17,8 @@ interface CatalogContextValue {
 
 const CatalogContext = createContext<CatalogContextValue | undefined>(undefined);
 
-function snapshotToLive(products: PublicProduct[]): Map<string, LiveInfo> {
-  return new Map(products.map((p) => [p.id, { price: p.price, available: p.available }]));
-}
-
 export function CatalogProvider({ children }: { children: ReactNode }) {
-  const [liveById, setLiveById] = useState<Map<string, LiveInfo>>(new Map());
+  const [liveProducts, setLiveProducts] = useState<PublicProduct[] | null>(null);
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -36,10 +28,10 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     setError(null);
     try {
       const catalog = await fetchCatalog();
-      setLiveById(snapshotToLive(catalog.products));
+      setLiveProducts(catalog.products);
       setLive(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not load live availability.');
+      setError(err instanceof Error ? err.message : 'Could not load the live catalog.');
       // Fall back to the static catalogue — same content as before the migration.
     } finally {
       setLoading(false);
@@ -51,8 +43,8 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
   }, [refresh]);
 
   const value = useMemo(
-    () => ({ liveById, live, loading, error, refresh }),
-    [liveById, live, loading, error, refresh],
+    () => ({ liveProducts, live, loading, error, refresh }),
+    [liveProducts, live, loading, error, refresh],
   );
   return <CatalogContext.Provider value={value}>{children}</CatalogContext.Provider>;
 }
@@ -63,20 +55,29 @@ export function useCatalog(): CatalogContextValue {
   return ctx;
 }
 
-/** Static base with live price/availability overlaid when present. */
+/**
+ * DB catalog when the API responds (source of truth for listing, additions,
+ * price changes and availability). Static catalogue only when the API is unreachable.
+ */
 export function useLiveProducts() {
-  const { liveById, live, loading, error, refresh } = useCatalog();
-  const products = useMemo(
-    () =>
-      PRODUCTS_CATALOGUE.map((p) => {
-        const overlay = liveById.get(p.id);
-        return {
-          ...p,
-          price: overlay?.price ?? p.price,
-          available: overlay?.available ?? true,
-        };
-      }),
-    [liveById],
-  );
+  const { liveProducts, live, loading, error, refresh } = useCatalog();
+  const products = useMemo<ProductItem[]>(() => {
+    if (live && liveProducts) {
+      return liveProducts.map((p) => ({
+        id: p.id,
+        name: p.name,
+        sport: p.sport as ProductItem['sport'],
+        category: p.category,
+        brand: p.brand,
+        ...(p.brandLogoPath ? { brandLogoPath: p.brandLogoPath } : {}),
+        ...(p.image ? { image: p.image } : {}),
+        ...(p.series ? { series: p.series } : {}),
+        ...(p.variant ? { variant: p.variant } : {}),
+        description: p.description,
+        price: p.price,
+      }));
+    }
+    return PRODUCTS_CATALOGUE;
+  }, [liveProducts, live]);
   return { products, live, loading, error, refresh };
 }

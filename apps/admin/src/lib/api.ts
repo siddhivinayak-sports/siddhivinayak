@@ -1,4 +1,4 @@
-import type { Order, Page, Product, StockLevelRow } from '@sv/types';
+import type { Order, OrderStatus, Page, Product, ProductInput } from '@sv/types';
 
 async function readError(res: Response): Promise<Error> {
   try {
@@ -9,19 +9,15 @@ async function readError(res: Response): Promise<Error> {
   }
 }
 
-async function get<T>(path: string): Promise<T> {
-  const res = await fetch(path, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-  if (res.status === 401) throw new Error('__unauthorized__');
-  if (!res.ok) throw await readError(res);
-  return (await res.json()) as T;
-}
-
-async function post<T>(path: string, body?: unknown): Promise<T> {
+async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const res = await fetch(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    method,
+    headers: {
+      Accept: 'application/json',
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
     credentials: 'same-origin',
-    body: body === undefined ? undefined : JSON.stringify(body),
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   if (res.status === 401) throw new Error('__unauthorized__');
   if (!res.ok) throw await readError(res);
@@ -29,19 +25,36 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const adminApi = {
-  session: () => get<{ authenticated: boolean; username: string }>('/api/auth/session'),
+  me: () => request<{ authenticated: boolean; username?: string }>('/api/auth/me'),
   login: (username: string, password: string) =>
-    post<{ ok: boolean; username: string }>('/api/auth/login', { username, password }),
-  logout: () => post<{ ok: boolean }>('/api/auth/logout'),
+    request<{ ok: boolean; username: string }>('/api/auth/login', 'POST', { username, password }),
+  logout: () => request<{ ok: boolean }>('/api/auth/logout', 'POST'),
   products: (params: Record<string, string> = {}) => {
     const q = new URLSearchParams(params).toString();
-    return get<Page<Product>>(`/api/products${q ? `?${q}` : ''}`);
+    return request<Page<Product>>(`/api/products${q ? `?${q}` : ''}`);
   },
+  createProduct: (id: string, input: ProductInput) =>
+    request<{ product: Product }>('/api/products', 'POST', { id, ...input }),
+  updateProduct: (id: string, input: Partial<ProductInput>) =>
+    request<{ product: Product }>(`/api/products/${encodeURIComponent(id)}`, 'PATCH', input),
+  deleteProduct: (id: string) =>
+    request<{ ok: boolean }>(`/api/products/${encodeURIComponent(id)}`, 'DELETE'),
+  cloudinarySign: () =>
+    request<{
+      cloudName: string;
+      apiKey: string;
+      folder: string;
+      timestamp: number;
+      signature: string;
+    }>('/api/cloudinary-sign', 'POST'),
   orders: (params: Record<string, string> = {}) => {
     const q = new URLSearchParams(params).toString();
-    return get<Page<Order>>(`/api/orders${q ? `?${q}` : ''}`);
+    return request<Page<Order>>(`/api/orders${q ? `?${q}` : ''}`);
   },
-  stockLevels: () => get<{ levels: StockLevelRow[]; updatedAt: string }>('/api/stock'),
+  updateOrderStatus: (orderNo: string, status: OrderStatus) =>
+    request<{ order: Order }>(`/api/orders/${encodeURIComponent(orderNo)}`, 'PATCH', { status }),
+  deleteOrder: (orderNo: string) =>
+    request<{ ok: boolean }>(`/api/orders/${encodeURIComponent(orderNo)}`, 'DELETE'),
 };
 
 export function isUnauthorized(err: unknown): boolean {

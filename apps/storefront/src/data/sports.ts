@@ -1,8 +1,5 @@
-export interface ProductCategoryItem {
-  name: string;
-  description: string;
-  usageNote: string;
-}
+import { SPORTS, SPORT_CATEGORIES, SPORT_DESCRIPTIONS, sportSlug } from '@sv/types';
+import type { ProductSport } from '@sv/types';
 
 export interface SportFaq {
   question: string;
@@ -29,7 +26,6 @@ export interface SportPageData {
   heroImageAlt: string;
   introHeading: string;
   introParagraphs: string[];
-  categories: ProductCategoryItem[];
   guidanceHeading: string;
   guidanceParagraphs: string[];
   guidancePoints: { title: string; detail: string }[];
@@ -38,7 +34,7 @@ export interface SportPageData {
   faqs: SportFaq[];
 }
 
-export const SPORTS_DATA: SportPageData[] = [
+const SPORTS_DATA: SportPageData[] = [
   {
     slug: 'cricket-equipment-velachery-chennai',
     href: '/cricket-equipment-velachery-chennai/',
@@ -71,86 +67,6 @@ export const SPORTS_DATA: SportPageData[] = [
     introParagraphs: [
       'Whether you are stepping into net practice for the first time or preparing for weekend league matches across Chennai, having dependable cricket equipment helps you focus on your technique, timing, and confidence at the crease.',
       'At Siddhivinayak Sports on Velachery Bypass Road, we showcase a comprehensive range of cricket categories covering batting, bowling, fielding, wicketkeeping, and kit organization—allowing players and parents to inspect gear in person before making a choice.',
-    ],
-    categories: [
-      {
-        name: 'Cricket Bats',
-        description:
-          'Explore cricket bats suited for leather-ball matches, tennis-ball street cricket, and academy net sessions across different weights and pickup profiles.',
-        usageNote: 'Suitable for leather-ball & tennis-ball formats',
-      },
-      {
-        name: 'Leather Cricket Balls',
-        description:
-          'Match and practice leather cricket balls designed for consistent seam grip, swing response, and durability during extended bowling spells.',
-        usageNote: 'For turf, matting & net practice',
-      },
-      {
-        name: 'Tennis Cricket Balls',
-        description:
-          'Lightweight and heavy-weight tennis cricket balls built for recreational matches, box cricket, and high-visibility outdoor play.',
-        usageNote: 'Ideal for street & box cricket',
-      },
-      {
-        name: 'Cricket Stumps',
-        description:
-          'Sturdy wooden and synthetic cricket stumps with bails for net sessions, coaching drills, and organized ground matches.',
-        usageNote: 'Practice & match-day setups',
-      },
-      {
-        name: 'Cricket Shoes',
-        description:
-          'Footwear engineered for lateral stability, bowling-crease traction, and comfortable footing across turf and hard-ground surfaces.',
-        usageNote: 'Built for bowling & fielding grip',
-      },
-      {
-        name: 'Cricket Kit Bags',
-        description:
-          'Spacious duffle and wheelie cricket kit bags with dedicated bat sleeves and ventilated compartments to organize your full match kit.',
-        usageNote: 'Organized gear transport',
-      },
-      {
-        name: 'Batting Gloves',
-        description:
-          'Articulated batting gloves offering palm grip, finger flexibility, and knuckle cushioning against fast deliveries.',
-        usageNote: 'Right & left-handed options',
-      },
-      {
-        name: 'Batting Pads',
-        description:
-          'Lightweight leg guards shaped for natural running between wickets while absorbing impact across the shin and knee.',
-        usageNote: 'Contoured leg protection',
-      },
-      {
-        name: 'Wicket Keeping Gloves',
-        description:
-          'Reinforced wicketkeeping gloves with wide catching webbing and supportive cuffs for standing up to spinners or back to pacers.',
-        usageNote: 'High-catch palm grip',
-      },
-      {
-        name: 'Cricket Helmets',
-        description:
-          'Protective cricket helmets featuring adjustable grilles and secure inner padding for confident stance at the crease.',
-        usageNote: 'Essential head & face protection',
-      },
-      {
-        name: 'Thigh Guards',
-        description:
-          'Dual and single thigh guards designed to stay secure while running and protect against sharp rising deliveries.',
-        usageNote: 'Lower-body impact guard',
-      },
-      {
-        name: 'Elbow Guards',
-        description:
-          'Ergonomic arm and elbow guards that shield the lead arm without restricting bat swing or follow-through.',
-        usageNote: 'Unrestricted swing protection',
-      },
-      {
-        name: 'Cricket Accessories',
-        description:
-          'Bat grips, abdominal guards, inner gloves, knocking mallets, bat tape, and essential maintenance items for daily cricket care.',
-        usageNote: 'Everyday match & kit essentials',
-      },
     ],
     guidanceHeading: 'CHOOSING SUITABLE CRICKET EQUIPMENT FOR YOUR ROLE',
     guidanceParagraphs: [
@@ -232,44 +148,6 @@ export const SPORTS_DATA: SportPageData[] = [
       'From early-morning turf 5s to full-pitch weekend fixtures across Chennai, football demands reliable traction, responsive ball flight, and proper lower-leg protection.',
       'Siddhivinayak Sports brings together essential football categories in Velachery so players, goalkeepers, and youth trainees can find gear suited to artificial turf, grass grounds, and daily training.',
     ],
-    categories: [
-      {
-        name: 'Football Boots',
-        description:
-          'Explore turf and ground-ready football boots designed for sharp acceleration, clean ball touch, and confident footing.',
-        usageNote: 'Turf & ground traction',
-      },
-      {
-        name: 'Footballs',
-        description:
-          'Training and match footballs crafted for consistent bounce, panel durability, and reliable flight control.',
-        usageNote: 'Practice & match play',
-      },
-      {
-        name: 'Football Shin Guards',
-        description:
-          'Contoured shin guards offering lightweight impact protection during tackles and close-quarters challenges.',
-        usageNote: 'Essential lower-leg shield',
-      },
-      {
-        name: 'Football Socks',
-        description:
-          'Knee-length athletic football socks with snug arch support to hold shin guards securely in place.',
-        usageNote: 'Breathable match comfort',
-      },
-      {
-        name: 'Goalkeeper Gloves',
-        description:
-          'Padded goalkeeper gloves engineered for palm grip, wrist stability, and confident shot-stopping.',
-        usageNote: 'Grip & finger support',
-      },
-      {
-        name: 'Football Accessories',
-        description:
-          'Ball pumps, inflation needles, training cones, captain armbands, and kit essentials for players and coaches.',
-        usageNote: 'Training & pitch essentials',
-      },
-    ],
     guidanceHeading: 'MATCHING FOOTBALL GEAR TO YOUR SURFACE & POSITION',
     guidanceParagraphs: [
       'Playing on artificial turf versus natural grass changes what your footwear and protection need to handle.',
@@ -345,38 +223,6 @@ export const SPORTS_DATA: SportPageData[] = [
       'Badminton is one of Chennai’s fastest-growing indoor court sports, requiring quick wrist speed, crisp string response, and non-marking court grip.',
       'At Siddhivinayak Sports in Velachery, players of all levels—from morning recreational groups to academy competitors—can explore badminton rackets, shuttlecocks, shoes, and grips tailored to indoor and outdoor play.',
     ],
-    categories: [
-      {
-        name: 'Badminton Rackets',
-        description:
-          'Lightweight badminton rackets across balanced, head-heavy, and maneuverable profiles for singles control and doubles speed.',
-        usageNote: 'Singles & doubles playstyles',
-      },
-      {
-        name: 'Shuttlecocks',
-        description:
-          'Nylon and feather shuttlecocks offering steady flight trajectory and durability for indoor wooden or synthetic courts.',
-        usageNote: 'Consistent flight & speed',
-      },
-      {
-        name: 'Badminton Shoes',
-        description:
-          'Non-marking court shoes built with lateral ankle stability and cushioned midsoles for rapid lunges.',
-        usageNote: 'Non-marking indoor soles',
-      },
-      {
-        name: 'Racket Grips',
-        description:
-          'Tacky overgrips and replacement grips that absorb sweat and keep racket handling secure during intense rallies.',
-        usageNote: 'Sweat-absorbent control',
-      },
-      {
-        name: 'Badminton Accessories',
-        description:
-          'Racket covers, kit bags, strings, wristbands, and court essentials to keep your badminton gear ready.',
-        usageNote: 'Complete court kit',
-      },
-    ],
     guidanceHeading: 'SELECTING BADMINTON GEAR FOR YOUR COURT STYLE',
     guidanceParagraphs: [
       'Holding a racket in your hand makes all the difference when deciding between maneuverability and smash power.',
@@ -451,32 +297,6 @@ export const SPORTS_DATA: SportPageData[] = [
       'Clean groundstrokes and consistent serves start with a tennis racket that suits your swing speed and grip size, paired with lively tennis balls built for hard and clay courts.',
       'At Siddhivinayak Sports in Velachery, Chennai, players can explore tennis rackets, balls, grips, and essential accessories for coaching drills, fitness rallies, and competitive play.',
     ],
-    categories: [
-      {
-        name: 'Tennis Rackets',
-        description:
-          'Rackets suited for beginners, junior learners, and regular club players seeking a comfortable blend of power and control.',
-        usageNote: 'Junior & adult frames',
-      },
-      {
-        name: 'Tennis Balls',
-        description:
-          'High-visibility tennis balls engineered for consistent bounce and felt durability across hard-court and practice sessions.',
-        usageNote: 'Practice & match play',
-      },
-      {
-        name: 'Tennis Grips',
-        description:
-          'Cushioned replacement grips and dry/tacky overgrips that help maintain a steady hold in humid Chennai weather.',
-        usageNote: 'Sweat & vibration control',
-      },
-      {
-        name: 'Tennis Accessories',
-        description:
-          'Vibration dampeners, racket bags, sweatbands, and court essentials for organized tennis training.',
-        usageNote: 'Everyday court essentials',
-      },
-    ],
     guidanceHeading: 'FINDING THE RIGHT TENNIS RACKET & GRIP',
     guidanceParagraphs: [
       'Testing grip circumference and frame weight in person helps prevent wrist strain and makes every forehand feel natural.',
@@ -546,26 +366,6 @@ export const SPORTS_DATA: SportPageData[] = [
       'Table tennis rewards quick reflexes, clean topspin, and delicate touch near the net. Whether you play at a community club, office recreation room, or home table, the right bat and ball quality elevate every rally.',
       'Siddhivinayak Sports in Velachery showcases table tennis bats, balls, and accessories suited for recreational fun as well as structured skill development.',
     ],
-    categories: [
-      {
-        name: 'Table Tennis Bats',
-        description:
-          'Balanced table tennis paddles with responsive rubber surfaces designed for spin generation, blocking control, and crisp forehand drives.',
-        usageNote: 'Beginner to club play',
-      },
-      {
-        name: 'Table Tennis Balls',
-        description:
-          'Round, consistent-bounce table tennis balls for multi-ball practice, casual games, and competitive rallies.',
-        usageNote: 'Practice & match packs',
-      },
-      {
-        name: 'Table Tennis Accessories',
-        description:
-          'Bat cases, net sets, edge tape, and rubber care essentials to protect your paddle between sessions.',
-        usageNote: 'Care & setup essentials',
-      },
-    ],
     guidanceHeading: 'CHOOSING A TABLE TENNIS BAT',
     guidanceParagraphs: [
       'Handle shape and rubber tackiness affect how naturally you transition between forehand and backhand strokes.',
@@ -634,26 +434,6 @@ export const SPORTS_DATA: SportPageData[] = [
       'Whether playing recreational outdoor matches or competitive indoor court sets, volleyball players depend on consistent ball grip, balanced flight, and joint protection.',
       'At Siddhivinayak Sports in Velachery, Chennai, school teams, college squads, and club players can browse volleyballs, nets, knee pads, and court accessories.',
     ],
-    categories: [
-      {
-        name: 'Volleyballs',
-        description:
-          'Indoor and outdoor volleyballs with soft-touch panels, reliable air retention, and steady flight control for training and matches.',
-        usageNote: 'Indoor & outdoor play',
-      },
-      {
-        name: 'Volleyball Nets & Accessories',
-        description:
-          'Durable court nets, boundary accessories, and air pumps built for school courts, clubs, and community grounds.',
-        usageNote: 'Court setup & training',
-      },
-      {
-        name: 'Protective Knee Pads',
-        description:
-          'Cushioned knee pads designed to absorb court impact during digs, dives, and defensive saves.',
-        usageNote: 'Defensive court protection',
-      },
-    ],
     guidanceHeading: 'CHOOSING THE RIGHT VOLLEYBALL & COURT GEAR',
     guidanceParagraphs: [
       'Selecting a ball matched to your playing surface preserves panel grip and improves passing control.',
@@ -688,7 +468,7 @@ export const SPORTS_DATA: SportPageData[] = [
       {
         question: 'How do I check volleyball stock before visiting?',
         answer:
-          'Call +91 99623 76547 or send your enquiry via WhatsApp checkout or @siddhivinayak__sports on Instagram.',
+          'Call +91 99623 76547 or place an order on our website or @siddhivinayak__sports on Instagram.',
       },
     ],
   },
@@ -722,20 +502,6 @@ export const SPORTS_DATA: SportPageData[] = [
       'Consistent bounce, deep channel grip, and durable outer covers make all the difference across outdoor concrete courts and indoor hardwood.',
       'At Siddhivinayak Sports in Velachery, Chennai, players, academies, and school teams can explore basketballs, hoop nets, and inflation accessories.',
     ],
-    categories: [
-      {
-        name: 'Basketballs',
-        description:
-          'Rubber and composite leather basketballs designed for reliable bounce, palm grip, and long-lasting outdoor or indoor play.',
-        usageNote: 'Indoor & outdoor courts',
-      },
-      {
-        name: 'Basketball Hoops & Accessories',
-        description:
-          'Replacement basketball nets, inflation pumps, and needles to keep home hoops and school courts match-ready.',
-        usageNote: 'Nets, pumps & court care',
-      },
-    ],
     guidanceHeading: 'PICKING THE RIGHT BASKETBALL FOR YOUR COURT',
     guidanceParagraphs: [
       'Matching the outer cover material to your court surface ensures better grip and longer tread life.',
@@ -768,9 +534,9 @@ export const SPORTS_DATA: SportPageData[] = [
           'Yes, along with basketballs from leading brands, we list replacement basketball nets and inflation pumps in our catalogue.',
       },
       {
-        question: 'Can I enquire about basketball gear on WhatsApp?',
+        question: 'Can I enquire about basketball gear online?',
         answer:
-          'Yes, add items to your cart on the Products page to send a direct WhatsApp order enquiry or call +91 99623 76547.',
+          'Yes, add items to your cart on the Products page and place an order, or call +91 99623 76547.',
       },
     ],
   },
@@ -803,20 +569,6 @@ export const SPORTS_DATA: SportPageData[] = [
     introParagraphs: [
       'A flat, even playing surface with crisp rebound frames makes carrom rewarding for both casual family games and competitive club play.',
       'At Siddhivinayak Sports in Velachery, Chennai, players can browse full-size carrom boards, balanced strikers, wooden coins, and sliding powder.',
-    ],
-    categories: [
-      {
-        name: 'Carrom Boards',
-        description:
-          'Smooth plywood playing surfaces with sturdy frames for home recreation, schools, clubs, and tournament practice.',
-        usageNote: 'Home & tournament play',
-      },
-      {
-        name: 'Carrom Strikers & Coins',
-        description:
-          'Balanced tournament strikers, classic wooden coin sets, and fine carrom powder for effortless glide.',
-        usageNote: 'Glide & rebound essentials',
-      },
     ],
     guidanceHeading: 'SELECTING A CARROM BOARD & STRIKER',
     guidanceParagraphs: [
@@ -852,7 +604,7 @@ export const SPORTS_DATA: SportPageData[] = [
       {
         question: 'How can I enquire about carrom board availability?',
         answer:
-          'Call +91 99623 76547 or send your selected items through our Products page WhatsApp enquiry.',
+          'Call +91 99623 76547 or place an order for your selected items on our Products page.',
       },
     ],
   },
@@ -885,20 +637,6 @@ export const SPORTS_DATA: SportPageData[] = [
     introParagraphs: [
       'From school chess clubs to weekend tournament rounds, clear board contrast, well-balanced Staunton pieces, and reliable timing help players stay focused.',
       'At Siddhivinayak Sports in Velachery, Chennai, learners, parents, and club players can explore tournament sets, folding boards, magnetic travel sets, and chess clocks.',
-    ],
-    categories: [
-      {
-        name: 'Chess Boards & Sets',
-        description:
-          'Tournament vinyl roll-up sets, folding boards, magnetic travel chess sets, and weighted Staunton piece sets.',
-        usageNote: 'Club, school & travel play',
-      },
-      {
-        name: 'Chess Clocks & Accessories',
-        description:
-          'Digital tournament chess clocks with clear displays and countdown modes for timed practice and match play.',
-        usageNote: 'Timed practice & matches',
-      },
     ],
     guidanceHeading: 'CHOOSING A CHESS SET FOR PRACTICE OR TOURNAMENTS',
     guidanceParagraphs: [
@@ -934,11 +672,42 @@ export const SPORTS_DATA: SportPageData[] = [
       {
         question: 'How can I enquire before visiting the store?',
         answer:
-          'Call +91 99623 76547 or use the WhatsApp order summary on our Products page.',
+          'Call +91 99623 76547 or place an order directly on our Products page.',
       },
     ],
   },
 ];
+
+export interface SportCardData {
+  slug: string;
+  name: ProductSport;
+  shortLabel: string;
+  cardTheme: SportPageData['cardTheme'];
+  cardImage: string;
+  cardImageAlt: string;
+  ctaLabel: string;
+  description: string;
+  categoryCount: number;
+}
+
+const CARD_THEMES: SportPageData['cardTheme'][] = ['ice', 'orange', 'electric', 'navy'];
+const DEFAULT_CARD_IMAGE = '/images/products-hero.jpg';
+
+/** Every sport in canonical order: rich authored content where present, generated defaults otherwise. */
+export const SPORT_CARDS: SportCardData[] = SPORTS.map((sport, index) => {
+  const override = SPORTS_DATA.find((entry) => entry.name === sport);
+  return {
+    slug: sportSlug(sport),
+    name: sport,
+    shortLabel: (override?.shortLabel ?? sport).toUpperCase(),
+    cardTheme: override?.cardTheme ?? CARD_THEMES[index % CARD_THEMES.length],
+    cardImage: override?.cardImage ?? DEFAULT_CARD_IMAGE,
+    cardImageAlt: override?.cardImageAlt ?? `${sport} equipment at Siddhivinayak Sports, Velachery, Chennai`,
+    ctaLabel: override?.ctaLabel ?? `EXPLORE ${sport.toUpperCase()}`,
+    description: override?.heroDescription ?? SPORT_DESCRIPTIONS[sport],
+    categoryCount: SPORT_CATEGORIES[sport].length,
+  };
+});
 
 export function getSportBySlug(slug: string): SportPageData | undefined {
   return SPORTS_DATA.find((sport) => sport.slug === slug);

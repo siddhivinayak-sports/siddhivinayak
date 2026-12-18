@@ -17,8 +17,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     adminApi
-      .session()
-      .then((s) => setUsername(s.username))
+      .me()
+      .then((s) => setUsername(s.authenticated ? (s.username ?? null) : null))
       .catch(() => setUsername(null))
       .finally(() => setLoading(false));
   }, []);

@@ -3,13 +3,7 @@ import { Link } from 'react-router-dom';
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowUpRight } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 
-export function formatInr(amount: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
+import { formatInr } from '@sv/config';
 
 export default function CartDrawer() {
   const {
@@ -60,7 +54,7 @@ export default function CartDrawer() {
                 Your Cart ({totalItems})
               </h2>
               <p className="text-[11px] text-cream/75 uppercase tracking-wider">
-                WhatsApp Order &amp; PDF Summary
+                Review &amp; Place Order
               </p>
             </div>
           </div>
@@ -101,11 +95,6 @@ export default function CartDrawer() {
             </div>
           ) : (
             <>
-              <div className="rounded-2xl bg-peach-soft border border-peach px-4 py-2.5 text-xs text-teal-deep leading-relaxed">
-                <strong>Note:</strong> Prices shown are temporary demonstration prices and must be
-                confirmed by Siddhivinayak Sports.
-              </div>
-
               {items.map(({ product, quantity }) => (
                 <div
                   key={product.id}

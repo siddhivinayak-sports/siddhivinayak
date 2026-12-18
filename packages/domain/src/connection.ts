@@ -34,12 +34,6 @@ export async function getDb(): Promise<Db> {
   return cachedClient.db(dbName);
 }
 
-/** The underlying client for sessions/transactions. Call getDb() first. */
-export function getClient(): MongoClient {
-  if (!cachedClient) throw new Error('Database client is not connected. Call getDb() first.');
-  return cachedClient;
-}
-
 export async function closeDb(): Promise<void> {
   if (cachedClient) {
     try {
@@ -55,7 +49,6 @@ export async function closeDb(): Promise<void> {
 export const COLLECTIONS = {
   products: 'products',
   orders: 'orders',
-  ledger: 'stock_ledger',
 } as const;
 
 /** Documents in this system use string ids (`_id`), never ObjectIds. */
@@ -70,13 +63,8 @@ export function stringIdCollection(db: Db, name: string) {
 
 /** Idempotent index creation. Safe to run on every cold start. */
 export async function ensureIndexes(db: Db): Promise<void> {
-  await db.collection(COLLECTIONS.products).createIndex({ active: 1, sport: 1, category: 1 });
+  await db.collection(COLLECTIONS.products).createIndex({ available: 1, sport: 1, category: 1 });
   await db.collection(COLLECTIONS.products).createIndex({ name: 'text', brand: 'text' });
   await db.collection(COLLECTIONS.orders).createIndex({ orderNo: 1 }, { unique: true });
   await db.collection(COLLECTIONS.orders).createIndex({ status: 1, createdAt: -1 });
-  await db
-    .collection(COLLECTIONS.ledger)
-    .createIndex({ idempotencyKey: 1 }, { unique: true });
-  await db.collection(COLLECTIONS.ledger).createIndex({ productId: 1, createdAt: -1 });
-  await db.collection(COLLECTIONS.ledger).createIndex({ orderNo: 1 });
 }

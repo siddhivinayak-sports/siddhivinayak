@@ -2,15 +2,13 @@ import { Plus, Minus, ShoppingBag } from 'lucide-react';
 import { ProductItem } from '@/data/products';
 import { getBrandLogoContainerClass } from '@/data/brands';
 import { useCart } from '@/context/CartContext';
-import { formatInr } from './CartDrawer';
+import { formatInr } from '@sv/config';
 
 interface ProductCardProps {
   product: ProductItem;
-  /** From the live catalog overlay. Out-of-stock stays visible, CTA disabled. */
-  available?: boolean;
 }
 
-export default function ProductCard({ product, available = true }: ProductCardProps) {
+export default function ProductCard({ product }: ProductCardProps) {
   const { addItem, incrementItem, decrementItem, getItemQuantity } = useCart();
   const qty = getItemQuantity(product.id);
 
@@ -19,7 +17,16 @@ export default function ProductCard({ product, available = true }: ProductCardPr
       <div>
         {/* Clean Brand-Led Placeholder Stage */}
         <div className="h-28 sm:h-32 rounded-xl bg-cream border border-teal-deep/8 px-4 flex items-center justify-center mb-3.5">
-          {product.brandLogoPath ? (
+          {product.image ? (
+            <img
+              src={product.image}
+              alt={product.name}
+              loading="lazy"
+              width={200}
+              height={120}
+              className="max-h-full max-w-full object-contain transition-transform duration-200 group-hover:scale-105"
+            />
+          ) : product.brandLogoPath ? (
             <div
               className={`inline-flex items-center justify-center rounded-xl px-3 py-1.5 transition-transform duration-200 group-hover:scale-105 ${getBrandLogoContainerClass(
                 product.brand
@@ -59,20 +66,14 @@ export default function ProductCard({ product, available = true }: ProductCardPr
         </div>
 
         {qty === 0 ? (
-          available ? (
-            <button
-              type="button"
-              onClick={() => addItem(product, 1)}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-teal-deep hover:bg-eyellow text-cream hover:text-teal-deep text-xs font-bold uppercase tracking-[0.12em] transition-colors"
-            >
-              <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Add to Cart</span>
-            </button>
-          ) : (
-            <span className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-cream-soft border border-teal-deep/15 text-teal-deep/60 text-xs font-bold uppercase tracking-[0.12em]">
-              <span>Out of Stock</span>
-            </span>
-          )
+          <button
+            type="button"
+            onClick={() => addItem(product, 1)}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-teal-deep hover:bg-eyellow text-cream hover:text-teal-deep text-xs font-bold uppercase tracking-[0.12em] transition-colors"
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            <span>Add to Cart</span>
+          </button>
         ) : (
           <div className="w-full inline-flex items-center justify-between rounded-full bg-teal-deep text-cream p-1">
             <button

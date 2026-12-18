@@ -3,19 +3,18 @@ import { DomainError } from '@sv/domain';
 import { handle, isRecord, queryParam, readJsonBody, requireMethod, sendJson } from '@sv/http';
 import { createOrder, getDb, ensureIndexes, listOrders } from '@sv/domain';
 import type { CreateOrderInput, OrderStatus } from '@sv/types';
-import { requireSession, isSecureRequest } from '@sv/http/auth';
+import { requireSession } from '@sv/http/auth';
 
 /**
  * GET  /api/orders?status&source&q&page&pageSize
  * POST /api/orders { lines, customer } — manual (walk-in/phone) order, source admin.
  */
 export default handle(async (req: ApiRequest, res: ApiResponse) => {
-  requireSession(req, res, process.env['AUTH_SECRET'], { secure: isSecureRequest(req) });
+  requireSession(req, process.env['AUTH_SECRET']);
   const db = await getDb();
   await ensureIndexes(db);
 
-  if (req.method === 'GET') {
-    requireMethod(req, 'GET');
+  if ((req.method ?? '').toUpperCase() === 'GET') {
     const status = queryParam(req, 'status') as OrderStatus | undefined;
     const page = await listOrders(db, {
       ...(status ? { status } : {}),

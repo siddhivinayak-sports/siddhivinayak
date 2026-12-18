@@ -8,20 +8,28 @@ export interface CustomerOrderDetails {
   phone: string;
   preference: FulfillmentPreference;
   address: string;
+  preferredPickupDate?: string;
   notes: string;
 }
 
 export const MAX_WHATSAPP_URL_LENGTH = 1900;
 
-export function generateOrderReference(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  return `SVS-${y}${m}${d}-${rand}`;
+function formatPickupDate(value?: string): string {
+  if (!value) return '';
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
+/**
+ * Short, customer-written-style message for the success page: introduces the
+ * customer, states the order reference, and asks the store to confirm.
+ */
 export function buildWhatsAppOrderMessage(
   items: CartEntry[],
   customer: CustomerOrderDetails,
@@ -29,49 +37,49 @@ export function buildWhatsAppOrderMessage(
   orderRef: string
 ): string {
   const lines: string[] = [
-    'NEW ORDER — SIDDHIVINAYAK SPORTS',
-    `Order Ref: ${orderRef}`,
+    `Hi, I am ${customer.fullName.trim()}.`,
+    `I have placed an order with ${SITE_CONFIG.name}.`,
     '',
-    'Customer Details:',
-    `Name: ${customer.fullName.trim()}`,
-    `Phone: ${customer.phone.trim()}`,
-    `Delivery/Pickup: ${customer.preference}`,
+    `Order ID: ${orderRef}`,
+    '',
+    'Items:',
   ];
 
-  if (customer.preference === 'Home Delivery' && customer.address.trim()) {
-    lines.push(`Address: ${customer.address.trim()}`);
+  items.forEach(({ product, quantity }) => {
+    lines.push(`- ${quantity} × ${product.name}${product.variant ? ` (${product.variant})` : ''}`);
+  });
+
+  lines.push('', `Estimated total: Rs. ${subtotal.toLocaleString('en-IN')}`);
+
+  if (customer.preference === 'Home Delivery') {
+    lines.push(`Delivery to: ${customer.address.trim()}`);
+  } else {
+    lines.push(`Store pickup: ${formatPickupDate(customer.preferredPickupDate)}`);
   }
+
   if (customer.notes.trim()) {
     lines.push(`Notes: ${customer.notes.trim()}`);
   }
 
-  lines.push('', 'ORDER ITEMS:', '');
-
-  items.forEach(({ product, quantity }, idx) => {
-    const lineTotal = product.price * quantity;
-    lines.push(
-      `${idx + 1}. ${product.name}`,
-      `Brand: ${product.brand}`,
-      `Quantity: ${quantity}`,
-      `Unit Price: Rs. ${product.price.toLocaleString('en-IN')}`,
-      `Total: Rs. ${lineTotal.toLocaleString('en-IN')}`,
-      ''
-    );
-  });
-
   lines.push(
-    'ORDER SUMMARY:',
-    `Subtotal: Rs. ${subtotal.toLocaleString('en-IN')}`,
-    `Total: Rs. ${subtotal.toLocaleString('en-IN')}`,
     '',
-    'Note: Prices are temporary demonstration prices and must be confirmed by the store.',
-    '',
-    'Shop:',
-    SITE_CONFIG.name,
-    SITE_CONFIG.address.full
+    `Please contact me on ${customer.phone.trim()} to confirm my order. Thank you!`
   );
 
   return lines.join('\n');
+}
+
+/** Compact fallback when the itemised message exceeds the WhatsApp URL limit. */
+export function buildWhatsAppFallbackMessage(
+  customer: CustomerOrderDetails,
+  itemCount: number,
+  orderRef: string
+): string {
+  return [
+    `Hi, I am ${customer.fullName.trim()}.`,
+    `I have placed an order (Order ID: ${orderRef}) for ${itemCount} item${itemCount === 1 ? '' : 's'} with ${SITE_CONFIG.name}.`,
+    `Please contact me on ${customer.phone.trim()} to confirm my order. Thank you!`,
+  ].join('\n');
 }
 
 export function buildWhatsAppUrl(message: string): {

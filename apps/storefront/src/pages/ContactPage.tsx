@@ -10,7 +10,7 @@ export default function ContactPage() {
     <div className="bg-cream">
       <SeoHead
         title="Contact Us | Siddhivinayak Sports — Velachery, Chennai"
-        description="Visit Siddhivinayak Sports at Door No. 109, 1st Floor, Velachery Bypass Road, Above Punjab Handloom, Velachery, Chennai – 600042 or call +91 99623 76547."
+        description={`Visit ${SITE_CONFIG.name} at ${SITE_CONFIG.address.full} or call ${SITE_CONFIG.phoneDisplay}.`}
         canonicalPath="/contact-us/"
         ogImage="/images/cricket-collection.jpg"
         ogImageAlt="Siddhivinayak Sports Velachery store contact and directions"

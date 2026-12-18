@@ -30,9 +30,7 @@ export type ApiHandler = (req: ApiRequest, res: ApiResponse) => void | Promise<v
 
 const STATUS_FOR_CODE: Record<ErrorCode, number> = {
   VALIDATION_ERROR: 400,
-  PRODUCT_INACTIVE: 400,
   PRODUCT_UNAVAILABLE: 400,
-  INSUFFICIENT_STOCK: 400,
   INVALID_STATUS_TRANSITION: 400,
   PRODUCT_REFERENCED: 400,
   UNAUTHORIZED: 401,

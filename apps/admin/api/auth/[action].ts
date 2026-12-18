@@ -1,13 +1,12 @@
 import type { ApiRequest, ApiResponse } from '@sv/http';
-import { HttpError, handle, isRecord, queryParam, readJsonBody, requireMethod, sendJson } from '@sv/http';
+import { HttpError, handle, queryParam, readJsonBody, requireMethod, sendJson } from '@sv/http';
 import {
   checkCredentials,
   clearSessionCookie,
   isSecureRequest,
   mintSession,
-  parseCookies,
+  readSession,
   sessionCookie,
-  verifySession,
 } from '@sv/http/auth';
 
 function adminEnv(): { user?: string; passHash?: string; secret?: string } {
@@ -20,8 +19,8 @@ function adminEnv(): { user?: string; passHash?: string; secret?: string } {
 
 /**
  * Dispatch file: /api/auth/[action]
- * - POST login   { username, password } -> session cookie
- * - GET  session -> { authenticated, username? }
+ * - POST login   { username, password } -> session cookie (idempotent if already signed in)
+ * - GET  me      -> always 200 { authenticated, username? } probe
  * - POST logout  -> clears cookie
  */
 export default handle(async (req: ApiRequest, res: ApiResponse) => {
@@ -30,10 +29,15 @@ export default handle(async (req: ApiRequest, res: ApiResponse) => {
 
   if (action === 'login') {
     requireMethod(req, 'POST');
+    const { user, passHash, secret } = adminEnv();
+    const existing = readSession(req, secret);
+    if (existing) {
+      sendJson(res, 200, { ok: true, username: existing });
+      return;
+    }
     // Attach parsed body for the credential check (Vercel pre-parses; dev shim streams).
     const raw = await readJsonBody(req);
     (req as { body?: unknown }).body = raw;
-    const { user, passHash, secret } = adminEnv();
     const username = checkCredentials(req, user, passHash);
     if (!secret) throw new HttpError('UNAUTHORIZED', 'Invalid credentials.');
     res.setHeader('Set-Cookie', sessionCookie(mintSession(secret, username), { secure }));
@@ -48,16 +52,11 @@ export default handle(async (req: ApiRequest, res: ApiResponse) => {
     return;
   }
 
-  if (action === 'session') {
+  if (action === 'me') {
     requireMethod(req, 'GET');
     const { secret } = adminEnv();
-    const token = parseCookies(req)['admin_session'];
-    const session = secret && token ? verifySession(secret, token) : null;
-    if (!session) throw new HttpError('UNAUTHORIZED', 'Invalid credentials.');
-    if (session.renew) {
-      res.setHeader('Set-Cookie', sessionCookie(mintSession(secret as string, session.username), { secure }));
-    }
-    sendJson(res, 200, { authenticated: true, username: session.username });
+    const username = readSession(req, secret);
+    sendJson(res, 200, username ? { authenticated: true, username } : { authenticated: false });
     return;
   }
 

@@ -7,7 +7,7 @@ import {
   Users,
   ChevronRight,
 } from 'lucide-react';
-import { SPORTS_DATA } from '@/data/sports';
+import { SPORT_CARDS } from '@/data/sports';
 import SportCategoryCard from '@/components/SportCategoryCard';
 import VisitStoreSection from '@/components/VisitStoreSection';
 import BrandShowcaseSection from '@/components/BrandShowcaseSection';
@@ -180,7 +180,7 @@ export default function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {SPORTS_DATA.map((sport, index) => (
+            {SPORT_CARDS.map((sport, index) => (
               <SportCategoryCard key={sport.slug} sport={sport} index={index} />
             ))}
           </div>

@@ -1,7 +1,7 @@
 /**
  * @sv/domain/orders — order intake, lifecycle, history.
- * Status transition is the ONLY stock trigger. Corrections are
- * compensating ledger entries, never history rewrites.
+ * Record-keeping only: availability is a per-product boolean, so order
+ * status changes never touch stock.
  */
 import type { Db } from 'mongodb';
 import type {
@@ -12,15 +12,12 @@ import type {
   Page,
 } from '@sv/types';
 import { lineTotalPaise, orderTotalsPaise } from '@sv/config';
-import { COLLECTIONS, stringIdCollection, getClient } from './connection.js';
+import { COLLECTIONS, stringIdCollection } from './connection.js';
 import { DomainError } from './errors.js';
-import { getOnHandMap, writeLedgerRow } from './stock.js';
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  unconfirmed: ['confirmed', 'cancelled'],
-  confirmed: ['completed', 'cancelled'],
+  unconfirmed: ['completed'],
   completed: [],
-  cancelled: [],
 };
 
 function toOrder(doc: Record<string, unknown>): Order {
@@ -34,13 +31,23 @@ function toOrder(doc: Record<string, unknown>): Order {
     subtotalPaise: Number(doc['subtotalPaise'] ?? 0),
     totalPaise: Number(doc['totalPaise'] ?? 0),
     itemCount: Number(doc['itemCount'] ?? 0),
-    ...(doc['internalNotes'] ? { internalNotes: String(doc['internalNotes']) } : {}),
     createdAt: String(doc['createdAt'] ?? ''),
     updatedAt: String(doc['updatedAt'] ?? ''),
-    ...(doc['confirmedAt'] ? { confirmedAt: String(doc['confirmedAt']) } : {}),
     ...(doc['completedAt'] ? { completedAt: String(doc['completedAt']) } : {}),
-    ...(doc['cancelledAt'] ? { cancelledAt: String(doc['cancelledAt']) } : {}),
   };
+}
+
+/** `YYYY-MM-DD` with real calendar values (rejects 2026-02-31 etc.). */
+function isValidIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function todayIsoDate(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
 function validateCustomer(input: CreateOrderInput): void {
@@ -54,6 +61,14 @@ function validateCustomer(input: CreateOrderInput): void {
   }
   if (c.preference === 'Home Delivery' && (!c.address || c.address.trim().length < 8)) {
     problems.push('a complete delivery address is required for Home Delivery');
+  }
+  if (c.preference === 'Store Pickup') {
+    const pickupDate = (c.preferredPickupDate ?? '').trim();
+    if (!isValidIsoDate(pickupDate)) {
+      problems.push('a tentative pickup date (YYYY-MM-DD) is required for Store Pickup');
+    } else if (pickupDate < todayIsoDate()) {
+      problems.push('the tentative pickup date cannot be in the past');
+    }
   }
   if (problems.length > 0) throw DomainError.validation(`Invalid customer details: ${problems.join(', ')}.`);
 }
@@ -69,7 +84,7 @@ function generateOrderNo(): string {
 
 /**
  * Order intake. Revalidates price + availability server-side; stale client
- * totals are never trusted. Creates ONE unconfirmed order. No stock move.
+ * totals are never trusted. Creates ONE unconfirmed order.
  */
 export async function createOrder(db: Db, input: CreateOrderInput): Promise<Order> {
   if (!input || !Array.isArray(input.lines) || input.lines.length === 0) {
@@ -91,33 +106,22 @@ export async function createOrder(db: Db, input: CreateOrderInput): Promise<Orde
   const ids = [...new Set(cleanLines.map((l) => l.productId))];
   const products = await stringIdCollection(db, COLLECTIONS.products)
     .find({ _id: { $in: ids } })
-    .toArray()
-    .then((rows) => rows as unknown as Record<string, unknown>[]);
+    .toArray();
   const byId = new Map(products.map((p) => [String(p['_id']), p]));
   for (const line of cleanLines) {
-    const doc = byId.get(line.productId) as Record<string, unknown> | undefined;
+    const doc = byId.get(line.productId);
     if (!doc) throw DomainError.notFound(`Product not found: ${line.productId}.`);
-    if (doc['active'] === false) {
-      throw new DomainError('PRODUCT_INACTIVE', `Product is no longer available: ${String(doc['name'] ?? line.productId)}.`);
+    if (doc['available'] === false) {
+      throw new DomainError(
+        'PRODUCT_UNAVAILABLE',
+        `Product is no longer available: ${String(doc['name'] ?? line.productId)}.`,
+      );
     }
-  }
-
-  // Availability rechecked server-side at submit time.
-  const onHand = await getOnHandMap(db, ids);
-  const unavailable = cleanLines.filter((l) => (onHand.get(l.productId) ?? 0) < l.quantity);
-  if (unavailable.length > 0) {
-    const names = unavailable.map((l) => {
-      const doc = byId.get(l.productId) as Record<string, unknown>;
-      return String(doc?.['name'] ?? l.productId);
-    });
-    throw new DomainError('INSUFFICIENT_STOCK', `Not enough stock for: ${names.join(', ')}.`, {
-      productIds: unavailable.map((l) => l.productId),
-    });
   }
 
   // Snapshot id + name + price at write time. Renames/repricing never rewrite history.
   const snapshotLines: OrderLine[] = cleanLines.map((l) => {
-    const doc = byId.get(l.productId) as unknown as Record<string, unknown>;
+    const doc = byId.get(l.productId) as Record<string, unknown>;
     const unitPricePaise = Number(doc['pricePaise'] ?? 0);
     return {
       productId: l.productId,
@@ -146,6 +150,7 @@ export async function createOrder(db: Db, input: CreateOrderInput): Promise<Orde
           phone: input.customer.phone.trim(),
           preference: input.customer.preference,
           address: (input.customer.address ?? '').trim(),
+          preferredPickupDate: (input.customer.preferredPickupDate ?? '').trim(),
           notes: (input.customer.notes ?? '').trim(),
         },
         lines: snapshotLines,
@@ -180,11 +185,11 @@ export async function listOrders(
   if (opts.status) query['status'] = opts.status;
   if (opts.source) query['source'] = opts.source;
   if (opts.q && opts.q.trim()) {
-    const q = opts.q.trim();
+    const q = opts.q.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     query['$or'] = [
-      { orderNo: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } },
-      { 'customer.fullName': { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } },
-      { 'customer.phone': { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } },
+      { orderNo: { $regex: q, $options: 'i' } },
+      { 'customer.fullName': { $regex: q, $options: 'i' } },
+      { 'customer.phone': { $regex: q, $options: 'i' } },
     ];
   }
   const col = db.collection(COLLECTIONS.orders);
@@ -205,12 +210,7 @@ export async function listOrders(
   };
 }
 
-/**
- * The commit point. Entering `confirmed` writes deduction ledger rows for
- * the STORED snapshot lines; leaving it replays those exact lines verbatim
- * so later catalog edits can never drift the math. Idempotent via
- * idempotency keys: `order:<orderNo>:confirm` / `order:<orderNo>:cancel`.
- */
+/** Record-keeping status change. Idempotent; no stock side effects. */
 export async function setOrderStatus(db: Db, orderNo: string, next: OrderStatus): Promise<Order> {
   const order = await getOrderByNo(db, orderNo);
   if (order.status === next) return order;
@@ -220,132 +220,15 @@ export async function setOrderStatus(db: Db, orderNo: string, next: OrderStatus)
       `Cannot move order from ${order.status} to ${next}.`,
     );
   }
-  const session = getClient().startSession();
-  try {
-    await session.withTransaction(async () => {
-      if (next === 'confirmed') {
-        // Re-verify stock inside the transaction: intake check may be stale.
-        const ids = order.lines.map((l) => l.productId);
-        const onHand = await getOnHandMap(db, ids);
-        const short = order.lines.filter((l) => (onHand.get(l.productId) ?? 0) < l.quantity);
-        if (short.length > 0) {
-          throw new DomainError(
-            'INSUFFICIENT_STOCK',
-            `Not enough stock to confirm: ${short.map((l) => l.name).join(', ')}.`,
-            { productIds: short.map((l) => l.productId) },
-          );
-        }
-        for (const line of order.lines) {
-          await writeLedgerRow(
-            db,
-            {
-              productId: line.productId,
-              delta: -line.quantity,
-              reason: 'order_confirm',
-              orderNo,
-              idempotencyKey: `order:${orderNo}:confirm:${line.productId}`,
-            },
-            session,
-          );
-        }
-        await db.collection(COLLECTIONS.orders).updateOne(
-          { orderNo },
-          {
-            $set: {
-              status: next,
-              updatedAt: new Date().toISOString(),
-              confirmedAt: new Date().toISOString(),
-            },
-          },
-          { session },
-        );
-      } else if (next === 'cancelled' && order.status === 'confirmed') {
-        // Replay the stored deduction lines verbatim — never recompute.
-        for (const line of order.lines) {
-          await writeLedgerRow(
-            db,
-            {
-              productId: line.productId,
-              delta: line.quantity,
-              reason: 'order_cancel',
-              orderNo,
-              idempotencyKey: `order:${orderNo}:cancel:${line.productId}`,
-            },
-            session,
-          );
-        }
-        await db.collection(COLLECTIONS.orders).updateOne(
-          { orderNo },
-          {
-            $set: {
-              status: next,
-              updatedAt: new Date().toISOString(),
-              cancelledAt: new Date().toISOString(),
-            },
-          },
-          { session },
-        );
-      } else {
-        const stamp =
-          next === 'completed' ? 'completedAt' : next === 'cancelled' ? 'cancelledAt' : 'updatedAt';
-        await db.collection(COLLECTIONS.orders).updateOne(
-          { orderNo },
-          { $set: { status: next, updatedAt: new Date().toISOString(), [stamp]: new Date().toISOString() } },
-          { session },
-        );
-      }
-    });
-  } finally {
-    await session.endSession();
-  }
-  return getOrderByNo(db, orderNo);
-}
-
-export async function patchOrderNotes(db: Db, orderNo: string, internalNotes: string): Promise<Order> {
-  await getOrderByNo(db, orderNo);
+  const now = new Date().toISOString();
   await db.collection(COLLECTIONS.orders).updateOne(
     { orderNo },
-    { $set: { internalNotes: internalNotes.slice(0, 2000), updatedAt: new Date().toISOString() } },
+    { $set: { status: next, updatedAt: now, ...(next === 'completed' ? { completedAt: now } : {}) } },
   );
   return getOrderByNo(db, orderNo);
 }
 
-/**
- * Explicit restock choice. Ledger rows are never deleted either way —
- * restock writes compensating entries.
- */
-export async function deleteOrder(db: Db, orderNo: string, restoreStock: boolean): Promise<void> {
-  const order = await getOrderByNo(db, orderNo);
-  if (order.status === 'confirmed' && restoreStock) {
-    const session = getClient().startSession();
-    try {
-      await session.withTransaction(async () => {
-        for (const line of order.lines) {
-          await writeLedgerRow(
-            db,
-            {
-              productId: line.productId,
-              delta: line.quantity,
-              reason: 'order_cancel',
-              orderNo,
-              note: 'restock on delete',
-              idempotencyKey: `order:${orderNo}:delete-restock:${line.productId}`,
-            },
-            session,
-          );
-        }
-        await db.collection(COLLECTIONS.orders).deleteOne({ orderNo }, { session });
-      });
-    } finally {
-      await session.endSession();
-    }
-    return;
-  }
-  if (order.status === 'confirmed' && !restoreStock) {
-    throw new DomainError(
-      'INVALID_STATUS_TRANSITION',
-      'Confirmed orders hold deducted stock. Cancel with restock or delete with restoreStock=true.',
-    );
-  }
+export async function deleteOrder(db: Db, orderNo: string): Promise<void> {
+  await getOrderByNo(db, orderNo);
   await db.collection(COLLECTIONS.orders).deleteOne({ orderNo });
 }

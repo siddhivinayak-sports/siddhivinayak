@@ -1,17 +1,17 @@
 import type { ApiRequest, ApiResponse } from '@sv/http';
 import { DomainError } from '@sv/domain';
 import { handle, isRecord, queryParam, readJsonBody, requireMethod, sendJson } from '@sv/http';
-import { archiveProduct, deleteProduct, getDb, ensureIndexes, getProduct, updateProduct } from '@sv/domain';
+import { deleteProduct, getDb, ensureIndexes, getProduct, updateProduct } from '@sv/domain';
 import type { ProductInput } from '@sv/types';
-import { requireSession, isSecureRequest } from '@sv/http/auth';
+import { requireSession } from '@sv/http/auth';
 
 /**
  * GET    /api/products/[id]
- * PATCH  /api/products/[id] { ...Partial<ProductInput> | { archived: true } }
- * DELETE /api/products/[id] — refused while referenced; archive instead.
+ * PATCH  /api/products/[id] { ...Partial<ProductInput> }   (`available` toggles listing)
+ * DELETE /api/products/[id] — refused while referenced by orders.
  */
 export default handle(async (req: ApiRequest, res: ApiResponse) => {
-  requireSession(req, res, process.env['AUTH_SECRET'], { secure: isSecureRequest(req) });
+  requireSession(req, process.env['AUTH_SECRET']);
   const id = queryParam(req, 'id');
   if (!id) throw DomainError.validation('Product id is required.');
   const db = await getDb();
@@ -25,10 +25,6 @@ export default handle(async (req: ApiRequest, res: ApiResponse) => {
   if (method === 'PATCH') {
     const raw = await readJsonBody(req);
     if (!isRecord(raw)) throw DomainError.validation('Body must be a JSON object.');
-    if (raw['archived'] === true) {
-      sendJson(res, 200, { product: await archiveProduct(db, id) });
-      return;
-    }
     sendJson(res, 200, { product: await updateProduct(db, id, raw as unknown as Partial<ProductInput>) });
     return;
   }

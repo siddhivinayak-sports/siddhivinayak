@@ -25,6 +25,9 @@ export default handle(async (req: ApiRequest, res: ApiResponse) => {
       phone: String((customer as Record<string, unknown> | undefined)?.['phone'] ?? ''),
       preference: (customer as Record<string, unknown> | undefined)?.['preference'] as CreateOrderInput['customer']['preference'],
       address: String((customer as Record<string, unknown> | undefined)?.['address'] ?? ''),
+      preferredPickupDate: String(
+        (customer as Record<string, unknown> | undefined)?.['preferredPickupDate'] ?? '',
+      ),
       notes: String((customer as Record<string, unknown> | undefined)?.['notes'] ?? ''),
     },
     source: 'storefront',

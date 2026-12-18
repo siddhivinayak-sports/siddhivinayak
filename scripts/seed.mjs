@@ -1,21 +1,17 @@
 /**
  * Seed the database from the storefront's static catalogue.
- * Idempotent: existing products are updated in place, opening-stock ledger
- * rows are written once per product (idempotency key `seed:opening:<id>`).
- * Pass --reset to wipe products/orders/ledger first (dev only).
+ * Idempotent: existing products are updated in place.
+ * Pass --reset to wipe products/orders first (dev only).
  */
 import process from 'node:process';
-import { pathToFileURL } from 'node:url';
 
 const ROOT = new URL('..', import.meta.url);
 
 async function main() {
   const reset = process.argv.includes('--reset');
-  const { getDb, ensureIndexes, writeLedgerRow, getOnHandMap, closeDb } = await import(
-    '@sv/domain'
-  );
-  const { default: seedModule } = await import(
-    pathToFileURL(new URL('.tmp/seed-products.mjs', ROOT)).href
+  const { getDb, ensureIndexes, closeDb } = await import('@sv/domain');
+  const seedModule = await import(
+    new URL('.tmp/seed-products.mjs', ROOT).href
   );
   const catalogue = seedModule.PRODUCTS_CATALOGUE;
   if (!Array.isArray(catalogue) || catalogue.length === 0) {
@@ -27,17 +23,14 @@ async function main() {
 
   if (reset) {
     await db.collection('orders').deleteMany({});
-    await db.collection('stock_ledger').deleteMany({});
     await db.collection('products').deleteMany({});
-    console.log('Reset: cleared products, orders, stock_ledger.');
+    console.log('Reset: cleared products, orders.');
   }
 
-  const OPENING_STOCK = Number(process.env['SEED_OPENING_STOCK'] ?? 10);
   let upserted = 0;
   for (const p of catalogue) {
     const now = new Date().toISOString();
     const doc = {
-      _id: p.id,
       sku: p.id,
       name: p.name,
       sport: p.sport,
@@ -48,42 +41,19 @@ async function main() {
       ...(p.variant ? { variant: p.variant } : {}),
       description: p.description ?? '',
       pricePaise: Math.round(Number(p.price) * 100),
-      images: [],
-      active: true,
-      createdAt: now,
+      available: true,
       updatedAt: now,
     };
-    const mutable = { ...doc };
-    delete mutable.createdAt;
     await db.collection('products').updateOne(
       { _id: p.id },
-      { $set: { ...mutable, updatedAt: now }, $setOnInsert: { createdAt: now } },
+      // images is admin-owned: only seed it on first insert, never overwrite an uploaded photo.
+      { $set: doc, $setOnInsert: { images: [], createdAt: now } },
       { upsert: true },
     );
     upserted += 1;
   }
 
-  // Opening stock: exactly one row per product, guarded by idempotency key.
-  const onHand = await getOnHandMap(db);
-  let stocked = 0;
-  for (const p of catalogue) {
-    if ((onHand.get(p.id) ?? 0) > 0) continue;
-    try {
-      await writeLedgerRow(db, {
-        productId: p.id,
-        delta: OPENING_STOCK,
-        reason: 'opening',
-        note: 'Initial seed stock',
-        idempotencyKey: `seed:opening:${p.id}`,
-      });
-      stocked += 1;
-    } catch (err) {
-      if (err?.code === 11000) continue;
-      throw err;
-    }
-  }
-
-  console.log(`Seed complete: ${upserted} products, ${stocked} opening-stock rows.`);
+  console.log(`Seed complete: ${upserted} products.`);
   await closeDb();
   process.exit(0);
 }
